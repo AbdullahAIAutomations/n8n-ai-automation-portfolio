@@ -1,0 +1,631 @@
+{
+  "name": "Lead Capture Assignment",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-capture",
+        "options": {}
+      },
+      "id": "5ac1d767-37e9-4258-b05f-2f7b451c9ac1",
+      "name": "Lead Form Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        112,
+        480
+      ],
+      "webhookId": "7d40eb22-1b3f-40ec-8573-c709bd5d566f"
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\nfor (const item of $input.all()) {\n  const src = item.json.body || item.json;\n  const name = String(src.name || '').trim().replace(/\\s+/g, ' ');\n  const email = String(src.email || '').trim().toLowerCase();\n  const phone = String(src.phone || '').trim();\n  // The website contact form sends the text as project_details; other forms may send message.\n  const message = String(src.message || src.project_details || '').trim();\n  const digits = phone.replace(/\\D/g, '');\n  const reasons = [];\n  if (name.length < 2) reasons.push('Name is missing or too short');\n  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email)) reasons.push('Email is not valid');\n  if (digits.length < 7 || digits.length > 15) reasons.push('Phone number is not valid');\n  out.push({ json: { name, email, phone, message, receivedAt: new Date().toISOString(), isValid: reasons.length === 0, reason: reasons.join('; ') } });\n}\nreturn out;"
+      },
+      "id": "37666060-d800-42b9-9d08-25a8b492921b",
+      "name": "Clean and Validate Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.isValid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": "",
+              "id": "283c0565-e01b-4b21-b002-99298ae6283e"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0403de31-a8a7-422b-bf59-6d72c35c311a",
+      "name": "Is Lead Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        720,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_VALID_LEADS_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Email",
+              "lookupValue": "={{ $json.email }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "200dae05-c777-4ae8-a229-a2676472438a",
+      "name": "Read Existing Valid Leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1024,
+        304
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Clean and Validate Lead').first().json;\n// Ignore case, outer spaces and repeated spaces when comparing text.\nconst norm = (s) => String(s || '').trim().toLowerCase().replace(/\\s+/g, ' ');\nconst leadMessage = norm(lead.message);\n// Duplicate ONLY when the same email AND the same message already exist.\n// Same email + new message, or new email + same message, is a valid new lead.\nconst found = $input.all().some(\n  (i) => norm(i.json.Email) === lead.email && norm(i.json.Message) === leadMessage\n);\nreturn [{ json: Object.assign({}, lead, { isDuplicate: found }) }];"
+      },
+      "id": "9497d811-b3ac-49f5-83c9-83daa7a65095",
+      "name": "Check If Duplicate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.isDuplicate }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": "",
+              "id": "b3f5ec93-5755-45dc-8748-f29dcaf9215c"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7f4d205e-3aa1-471f-adbf-264abad3dc98",
+      "name": "Is Duplicate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1616,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_DUPLICATE_LEADS_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $json.name }}",
+            "Email": "={{ $json.email }}",
+            "Phone": "={{ $json.phone }}",
+            "Message": "={{ $json.message }}",
+            "Received At": "={{ $json.receivedAt }}"
+          },
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Received At",
+              "displayName": "Received At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "284830cf-7129-46e3-987f-569b9d1dd89b",
+      "name": "Save Duplicate Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1920,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_VALID_LEADS_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $json.name }}",
+            "Email": "={{ $json.email }}",
+            "Phone": "={{ $json.phone }}",
+            "Message": "={{ $json.message }}",
+            "Received At": "={{ $json.receivedAt }}"
+          },
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Received At",
+              "displayName": "Received At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "97c6dbd1-cb1b-4536-abec-be4b1d5423c1",
+      "name": "Save Valid Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1920,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=New lead received.\nName: {{ $(\"Save Valid Lead\").item.json.Name }}\nEmail: {{ $(\"Save Valid Lead\").item.json.Email }}\nPhone: {{ $(\"Save Valid Lead\").item.json.Phone }}\nMessage: {{ $(\"Save Valid Lead\").item.json.Message }}",
+        "options": {
+          "systemMessage": "You write short, friendly Slack alerts for a sales team. Given a new lead, write a customized message of 3 to 4 lines that greets the team, summarizes who the lead is and what they want, and suggests one quick next step. Use Slack formatting with *bold* for labels. Do not add the email link, it is added separately. Reply with the message text only."
+        }
+      },
+      "id": "5682f340-1fcd-40a2-a61d-84c6cbdd698b",
+      "name": "Slack Message Writer Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2224,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-haiku-4-5-20251001",
+          "mode": "list"
+        },
+        "options": {}
+      },
+      "id": "16636947-ed6e-477e-95f9-228b346ec744",
+      "name": "Claude Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        2224,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SLACK_LEADS_CHANNEL_ID"
+        },
+        "text": "={{ $json.output }}\n\n*Name:* {{ $(\"Save Valid Lead\").item.json.Name }}\n*Email:* {{ $(\"Save Valid Lead\").item.json.Email }}\n*Phone:* {{ $(\"Save Valid Lead\").item.json.Phone }}\n*Message:* {{ $(\"Save Valid Lead\").item.json.Message }}\n:email: <mailto:{{ $(\"Save Valid Lead\").item.json.Email }}?subject=Thanks for contacting us|Email this lead directly>",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "ce43f76f-2172-414e-a48b-2e7f39f22202",
+      "name": "Alert Leads Channel",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        2512,
+        416
+      ],
+      "webhookId": "217da4da-380a-4cca-8621-78afbb2af8ab"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_INVALID_LEADS_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $json.name }}",
+            "Email": "={{ $json.email }}",
+            "Phone": "={{ $json.phone }}",
+            "Message": "={{ $json.message }}",
+            "Received At": "={{ $json.receivedAt }}",
+            "Reason": "={{ $json.reason }}"
+          },
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Received At",
+              "displayName": "Received At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Reason",
+              "displayName": "Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8fb15ff1-a569-4d77-85e8-5d48800f7ff5",
+      "name": "Save Invalid Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1024,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SLACK_INVALID_LEADS_CHANNEL_ID"
+        },
+        "text": "=:warning: *Invalid lead rejected*\n*Name:* {{ $(\"Save Invalid Lead\").item.json.Name }}\n*Email:* {{ $(\"Save Invalid Lead\").item.json.Email }}\n*Phone:* {{ $(\"Save Invalid Lead\").item.json.Phone }}\n*Message:* {{ $(\"Save Invalid Lead\").item.json.Message }}\n*Reason:* {{ $(\"Save Invalid Lead\").item.json.Reason }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "f6548757-dcde-47be-875a-56db26eeee0b",
+      "name": "Alert Invalid Leads Channel",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1312,
+        656
+      ],
+      "webhookId": "a4511941-5dbb-4351-8b1d-4340b6c39d70"
+    },
+    {
+      "parameters": {
+        "content": "## Lead Capture Workflow\n\n1. A website form POSTs a lead to the webhook.\n2. The Code node cleans the data and checks name, email and phone.\n3. Invalid leads go to the Invalid leads sheet and the invalid-leads Slack channel.\n4. Valid leads are checked against the Valid leads sheet by email.\n5. A lead is a duplicate ONLY if the same email AND the same message were already saved. Same email with a different message (or a different email with the same message) is a new valid lead.\n6. Duplicates go to the Duplicate leads sheet.\n7. New leads are saved, then an AI agent writes a custom alert for the leads Slack channel with a direct email link.",
+        "height": 384,
+        "width": 768,
+        "color": 4
+      },
+      "id": "cbada42e-0ce8-45f9-8c47-d5404a150f85",
+      "name": "Sticky Note 42a485f0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        80,
+        224
+      ]
+    }
+  ],
+  "connections": {
+    "Lead Form Webhook": {
+      "main": [
+        [
+          {
+            "node": "Clean and Validate Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean and Validate Lead": {
+      "main": [
+        [
+          {
+            "node": "Is Lead Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Lead Valid?": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Valid Leads",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Invalid Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Valid Leads": {
+      "main": [
+        [
+          {
+            "node": "Check If Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check If Duplicate": {
+      "main": [
+        [
+          {
+            "node": "Is Duplicate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Duplicate?": {
+      "main": [
+        [
+          {
+            "node": "Save Duplicate Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Valid Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Valid Lead": {
+      "main": [
+        [
+          {
+            "node": "Slack Message Writer Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Message Writer Agent": {
+      "main": [
+        [
+          {
+            "node": "Alert Leads Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Slack Message Writer Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Invalid Lead": {
+      "main": [
+        [
+          {
+            "node": "Alert Invalid Leads Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  }
+}
