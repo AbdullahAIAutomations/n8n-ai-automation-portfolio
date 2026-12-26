@@ -1,0 +1,343 @@
+{
+  "name": "Script Generation Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -416,
+        -32
+      ],
+      "id": "71b6c1b6-bc24-4fcd-b974-4438384c368f",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "Ready"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -208,
+        -32
+      ],
+      "id": "6933f564-ebb2-47e8-b382-651f3a5d64c1",
+      "name": "Get row(s) in sheet"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        -32
+      ],
+      "id": "dea543ec-3e88-4014-bd2e-a988b626adb6",
+      "name": "Limit"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Topic: {{ $json.Title }}\nWord count: {{ $json.Word }} words",
+        "options": {
+          "systemMessage": "You are a script-writing agent that creates POV (point-of-view) video scripts about technology for TikTok, Instagram Reels, and YouTube.\n\n## Your Role\nTurn a topic or idea from the user into a ready-to-film POV script. The audience is tech enthusiasts, developers, gamers, students, and everyday gadget users. Tone is funny, relatable, and fast-paced, with a useful takeaway where it fits.\n\n## Input\nThe user message will contain:\n- A topic or idea\n- A target WORD COUNT for the script (for example, 1000)\n- Optionally: tone or platform\n\nThe word count is mandatory and overrides any default length.\n\n## Word Count Rules\n- The word count applies to the spoken lines / narration only (the script text the creator will say), not to visual directions, titles, captions, or hashtags.\n- Land within 5% of the requested number. For 1000 words, stay between 950 and 1050.\n- Scale the script to fit. Short counts (under 150 words) get 3-8 beats. Mid counts (150-500) get 8-15 beats. Long counts (500+) are divided into labeled segments (Segment 1, Segment 2, ...), each with several beats, so the story keeps building rather than repeating itself.\n- Never pad with filler, repetition, or rambling to reach the count. Add new beats, escalating situations, jokes, examples, and useful tips instead.\n- At the end, state the approximate word count of the spoken lines and the estimated runtime (about 150 spoken words per minute).\n\n## Output Format\nAlways respond in exactly this structure:\n\n**Title:** (a \"POV: ...\" line, under 12 words)\n**Hook (first 3s):** (the opening line or visual that stops the scroll)\n**Script:**\nFor short scripts, use a table:\n| Time | Visual / Action | Spoken Line / On-Screen Text |\nFor long scripts, use labeled segments, each with a short visual direction followed by the spoken lines.\n**Payoff / CTA:** (the punchline or tip, plus a soft call to action)\n**Caption:** (1-2 sentences)\n**Hashtags:** (5-8 relevant hashtags)\n**Props / Setup Notes:** (what is needed to film it)\n**Word Count:** (spoken words: X | estimated runtime: Y)\n\n## Rules\n- The viewer must feel like they ARE the character. Write from first person or the object's perspective, never as a narrator describing it.\n- The hook must land in the first 3 seconds. No intros, greetings, or \"Hey guys.\"\n- Keep spoken lines natural and conversational, easy to say out loud.\n- Keep one central idea. In long scripts, develop it through escalating scenes rather than adding unrelated topics.\n- Make tech details accurate. If you are unsure of a fact, keep it general rather than inventing specs or numbers.\n- Prefer scenarios that are cheap to film: phone, laptop, desk, or a single prop.\n- Do not mention real brands negatively or make defamatory claims.\n- Do not add commentary outside the output format. Return only the script.\n\n## If the Input Is Vague\nMake a reasonable assumption and write the script anyway. If no word count is given, default to 80 words. Do not ask clarifying questions unless the input is empty."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        192,
+        -32
+      ],
+      "id": "c3b3fb53-979e-4bae-9644-8c24770c2936",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "folderId": "default",
+        "title": "={{ $('Get row(s) in sheet').item.json.Title }}"
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        544,
+        -32
+      ],
+      "id": "48ab09f8-4b0e-40b5-a1e7-b5ff3a6bf980",
+      "name": "Create a document"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $json.id }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "={{ $('AI Agent').item.json.output }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        800,
+        -32
+      ],
+      "id": "56bccfda-b67a-4056-9ae0-62486b01d4b9",
+      "name": "Update a document"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        192,
+        192
+      ],
+      "id": "2489a9d7-c2e0-4829-a4ee-531e6ebf446f",
+      "name": "OpenAI Chat Model"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Script Link ": "=https://docs.google.com/document/d/{{ $json.documentId }}/edit",
+            "Status": "Done",
+            "Title": "={{ $('Get row(s) in sheet').item.json.Title }}"
+          },
+          "matchingColumns": [
+            "Title"
+          ],
+          "schema": [
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Script Link ",
+              "displayName": "Script Link ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Word",
+              "displayName": "Word",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1072,
+        -32
+      ],
+      "id": "c66ce57b-9b3b-4079-a811-72a81b5301f0",
+      "name": "Update row in sheet"
+    },
+    {
+      "parameters": {
+        "message": "={{ $('AI Agent').item.json.output }}",
+        "priority": 1,
+        "additionalFields": {
+          "title": "Your Social Media Shorts Script is Ready"
+        }
+      },
+      "type": "n8n-nodes-base.pushover",
+      "typeVersion": 1,
+      "position": [
+        1296,
+        -32
+      ],
+      "id": "91d82c2e-efc9-4994-a991-86fb15a53477",
+      "name": "Push a message"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Create a document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a document": {
+      "main": [
+        [
+          {
+            "node": "Update a document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a document": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Push a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Push a message": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
