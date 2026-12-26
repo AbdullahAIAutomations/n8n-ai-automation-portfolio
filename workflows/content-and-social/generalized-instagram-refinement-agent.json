@@ -1,0 +1,747 @@
+{
+  "name": "Generalized Instagram Refinement Agent to Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "id": "4e84a4fd-5cab-4a55-80c5-518826a911e4",
+      "name": "Schedule: Daily at 10:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        64
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "06d8fa93-621a-4cb9-a84a-f5978f29de79",
+      "name": "Manual Test Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9a7e4e10-0000-4000-8000-000000000004a",
+              "name": "source_sheet_name",
+              "value": "Posts",
+              "type": "string"
+            },
+            {
+              "id": "9a7e4e10-0000-4000-8000-000000000004b",
+              "name": "output_sheet_name",
+              "value": "Refined_Ideas",
+              "type": "string"
+            },
+            {
+              "id": "9a7e4e10-0000-4000-8000-000000000004c",
+              "name": "batch_limit",
+              "value": 5,
+              "type": "number"
+            },
+            {
+              "id": "9a7e4e10-0000-4000-8000-000000000004d",
+              "name": "openai_model",
+              "value": "gpt-4o",
+              "type": "string"
+            },
+            {
+              "id": "9a7e4e10-0000-4000-8000-000000000004e",
+              "name": "temperature",
+              "value": 0.7,
+              "type": "number"
+            },
+            {
+              "id": "9a7e4e10-0000-4000-8000-000000000004f",
+              "name": "brand_system_message",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "9a7e4e10-0000-4000-8000-000000000004g",
+              "name": "brand_guidelines",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "9a7e4e10-0000-4000-8000-000000000004h",
+              "name": "prompt_separator",
+              "value": "---SLIDE---",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "678d71ca-65eb-499a-bb4e-0facffa6216c",
+      "name": "Set: Editable Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        144
+      ],
+      "notes": "brand_system_message intentionally starts empty. The end user can paste their own brand, audience, voice, product rules, colors, do/don't list, and CTA style here."
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SOURCE_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Posts"
+        },
+        "options": {}
+      },
+      "id": "7ee94f23-3055-4bd0-ae53-548abaec8ad6",
+      "name": "Google Sheets: Read Existing Refined Ideas",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        144
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Used to skip source posts that already have refined ideas."
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $('Set: Editable Configuration').first().json;\nconst sourceIds = [];\nconst refinedIds = [];\n\nfunction first(row, keys) {\n  for (const key of keys) {\n    if (row[key] !== undefined && row[key] !== null && String(row[key]).trim() !== '') {\n      return row[key];\n    }\n  }\n  return '';\n}\n\nfor (const item of $input.all()) {\n  const row = item.json || {};\n\n  // Only output-sheet columns should count as already refined.\n  // Do NOT use generic \"id\", because your scraped source sheet also has an id column.\n  const sourceId = String(first(row, [\n    'source_post_id',\n    'Source Post ID',\n    'source post id'\n  ])).trim();\n\n  const refinedId = String(first(row, [\n    'refined_idea_id',\n    'Refined Idea ID',\n    'refined idea id'\n  ])).trim();\n\n  if (sourceId) sourceIds.push(sourceId);\n  if (refinedId) refinedIds.push(refinedId);\n}\n\nreturn [{\n  json: {\n    ...config,\n    existing_source_post_ids_json: JSON.stringify([...new Set(sourceIds)]),\n    existing_refined_idea_ids_json: JSON.stringify([...new Set(refinedIds)])\n  }\n}];"
+      },
+      "id": "5408f913-75d2-4b91-9495-45e713aa5e02",
+      "name": "Code: Store Existing Idea IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        144
+      ],
+      "notes": "Collapses the output tab into one item so the source sheet is read once."
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SOURCE_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Posts"
+        },
+        "options": {}
+      },
+      "id": "2f929eab-e7f1-4568-9338-9182630278c0",
+      "name": "Google Sheets: Read Scraped Instagram Posts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        144
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Reads the existing scraped Instagram rows. Supports both camelCase scraper headers and snake_case workflow headers."
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $('Code: Store Existing Idea IDs').first().json;\nconst existing = new Set(JSON.parse(config.existing_source_post_ids_json || '[]').map(String));\nconst limit = Math.max(1, Number(config.batch_limit || 5));\n\nfunction first(row, keys) {\n  for (const key of keys) {\n    if (row[key] !== undefined && row[key] !== null && String(row[key]).trim() !== '') return row[key];\n  }\n  return '';\n}\n\nfunction cleanUrl(value) {\n  const text = String(value || '').trim();\n  const markdown = text.match(/\\((https?:\\/\\/[^)]+)\\)/);\n  if (markdown) return markdown[1];\n  const bare = text.match(/https?:\\/\\/[^\\s)]+/);\n  return bare ? bare[0] : text;\n}\n\nconst candidates = [];\nconst seen = new Set();\n\nfor (const item of $input.all()) {\n  const row = item.json || {};\n  const sourcePostId = String(first(row, ['source_post_id', 'post_id', 'id', 'Post ID'])).trim();\n  const displayUrl = cleanUrl(first(row, ['display_url', 'displayUrl', 'Display URL']));\n\n  if (!sourcePostId || !displayUrl || existing.has(sourcePostId) || seen.has(sourcePostId)) continue;\n\n  seen.add(sourcePostId);\n\n  candidates.push({\n    json: {\n      ...config,\n      source_post_id: sourcePostId,\n      source_shortcode: String(first(row, ['source_shortcode', 'shortcode', 'shortCode'])),\n      source_url: cleanUrl(first(row, ['source_url', 'post_url', 'url', 'URL'])),\n      source_owner_username: String(first(row, ['source_owner_username', 'owner_username', 'ownerUsername'])),\n      source_caption: String(first(row, ['source_caption', 'caption', 'Caption'])),\n      source_display_url: displayUrl,\n      source_alt_text: String(first(row, ['alt_text', 'alt', 'Alt'])),\n      source_likes_count: String(first(row, ['likes_count', 'likesCount', 'Likes Count'])),\n      source_dimensions_width: String(first(row, ['dimensions_width', 'dimensionsWidth'])),\n      source_dimensions_height: String(first(row, ['dimensions_height', 'dimensionsHeight'])),\n      source_image_count: 1,\n      source_is_carousel: false,\n      source_image_urls_json: JSON.stringify([displayUrl])\n    }\n  });\n\n  if (candidates.length >= limit) break;\n}\n\nreturn candidates;"
+      },
+      "id": "3d338561-9877-439a-901f-795efc12c0b6",
+      "name": "Code: Select Posts to Refine",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        144
+      ],
+      "notes": "Keeps only image-based Instagram rows with a displayUrl and no existing refined idea."
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "383baf7f-8ca4-48e3-a6ed-bde55aa5e266",
+      "name": "Loop: One Instagram Post",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1440,
+        144
+      ],
+      "notes": "Processes posts one by one so image downloads and AI calls stay predictable."
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.source_display_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "id": "7bba9f4a-ce86-41c2-adf7-51a13cd8095a",
+      "name": "HTTP: Download Display Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1712,
+        144
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "notes": "Downloads the actual Instagram display image from displayUrl before sending it to OpenAI."
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nconst loopData = $('Loop: One Instagram Post').item.json;\nconst data = { ...loopData, ...(item.json || {}) };\n\nconst binary = item.binary || {};\nconst binaryPropertyName = binary.data ? 'data' : (binary.image ? 'image' : Object.keys(binary)[0]);\nconst image = binaryPropertyName ? binary[binaryPropertyName] : null;\n\nconst mimeType = image?.mimeType || 'image/jpeg';\nconst separator = data.prompt_separator || '---SLIDE---';\n\nif (!image || !binaryPropertyName) {\n  throw new Error('Display image download did not produce binary image data.');\n}\n\nlet base64 = '';\n\nif (image.data && image.data !== 'filesystem-v2') {\n  base64 = image.data;\n} else {\n  const buffer = await this.helpers.getBinaryDataBuffer(0, binaryPropertyName);\n  base64 = buffer.toString('base64');\n}\n\nif (!base64 || base64 === 'filesystem-v2') {\n  throw new Error('Could not read downloaded image bytes as base64.');\n}\n\nconst taskText = `You are refining a scraped Instagram image idea into a fresh, brand-safe Instagram content idea.\n\nThe system message may be empty. If it contains brand guidance, follow it exactly. If brand_guidelines below contains brand guidance, follow it exactly. If both are empty, produce a neutral, high-quality reusable concept.\n\nBrand guidelines from workflow user:\n${data.brand_guidelines || '(empty)'}\n\nSource Instagram inspiration:\n- Source post ID: ${data.source_post_id}\n- Shortcode: ${data.source_shortcode || ''}\n- Source URL: ${data.source_url || ''}\n- Owner username: ${data.source_owner_username || ''}\n- Original caption: ${data.source_caption || ''}\n- Original hashtags: ${data.source_hashtags || ''}\n- Original alt text: ${data.source_alt_text || ''}\n- Likes: ${data.source_likes_count || ''}\n- Source image count/carousel hint: ${data.source_image_count || 1}\n\nInspect the attached image directly. Use it as inspiration only. Do not copy the original post, caption, layout, watermark, logo, account identity, or exact composition.\n\nCreate either:\n- single_image: one strong image-generation prompt, or\n- carousel: 3 to 5 slide prompts.\n\nReturn ONLY valid JSON with:\npost_format, slide_count, idea_title, content_angle, caption, hashtags, generation_prompts, alt_texts, visual_direction, brand_fit_notes`;\n\nconst requestBody = {\n  model: data.openai_model || 'gpt-4o',\n  temperature: Number(data.temperature ?? 0.7),\n  response_format: { type: 'json_object' },\n  messages: [\n    {\n      role: 'system',\n      content: data.brand_system_message || ''\n    },\n    {\n      role: 'user',\n      content: [\n        { type: 'text', text: taskText },\n        {\n          type: 'image_url',\n          image_url: {\n            url: `data:${mimeType};base64,${base64}`,\n            detail: 'auto'\n          }\n        }\n      ]\n    }\n  ]\n};\n\nreturn [{\n  json: {\n    ...data,\n    prompt_separator: separator,\n    openai_request_body: requestBody\n  },\n  binary\n}];"
+      },
+      "id": "13775783-7b8a-4376-9a3f-47ffc3f281a5",
+      "name": "Code: Build OpenAI Vision Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1968,
+        144
+      ],
+      "notes": "Builds a vision request with an intentionally blank/default system message and a user prompt containing task instructions."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.cloudflare.com/client/v4/accounts/YOUR_CLOUDFLARE_ACCOUNT_ID/ai/run/@cf/black-forest-labs/flux-1-schnell",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_CLOUDFLARE_API_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "prompt",
+              "value": "={{ $json['0'].content[0].text }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "6b935e04-b031-4ea0-b111-8077f3c95e7b",
+      "name": "OpenAI: Refine Instagram Idea from Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2560,
+        144
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "notes": "Uses OpenAI vision via HTTP so the downloaded display image is included in the message."
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = $('Code: Build OpenAI Vision Request').item.json;\nconst response = $json || {};\nlet content = response.choices?.[0]?.message?.content || response.output_text || response.text || '';\nlet output = {};\n\nif (typeof content === 'object' && content !== null) {\n  output = content;\n} else {\n  try {\n    output = JSON.parse(String(content || '{}'));\n  } catch (error) {\n    output = {};\n  }\n}\n\nfunction clean(value) {\n  return value === undefined || value === null ? '' : String(value).trim();\n}\n\nfunction safeArray(value) {\n  if (Array.isArray(value)) return value.map(clean).filter(Boolean);\n  if (!value) return [];\n  return String(value).split(/[\\n,]+/).map(clean).filter(Boolean);\n}\n\nfunction hashtagArray(value) {\n  if (Array.isArray(value)) return value.map(clean).filter(Boolean);\n  if (!value) return [];\n  return String(value).split(/[\\s,]+/).map(clean).filter(Boolean);\n}\n\nconst prompts = safeArray(output.generation_prompts);\nconst altTexts = safeArray(output.alt_texts);\nconst hashtags = hashtagArray(output.hashtags).map((tag) => tag.startsWith('#') ? tag : `#${tag.replace(/^#+/, '')}`);\nconst separator = source.prompt_separator || '---SLIDE---';\nconst format = clean(output.post_format).toLowerCase() === 'single_image' || prompts.length <= 1 ? 'single_image' : 'carousel';\nconst slideCount = format === 'single_image' ? 1 : Math.max(2, Number(output.slide_count || prompts.length || 3));\nconst refinedIdeaId = `${source.source_post_id}-${format}`;\n\nreturn [{\n  json: {\n    output_sheet_name: source.output_sheet_name || 'Refined_Ideas',\n    refined_idea_id: refinedIdeaId,\n    source_post_id: source.source_post_id,\n    source_shortcode: source.source_shortcode,\n    source_url: source.source_url,\n    source_owner_username: source.source_owner_username,\n    source_caption: source.source_caption,\n    source_display_url: source.source_display_url,\n    post_format: format,\n    slide_count: slideCount,\n    idea_title: clean(output.idea_title),\n    content_angle: clean(output.content_angle),\n    caption: clean(output.caption),\n    hashtags: hashtags.join(' '),\n    generation_prompts: prompts.join(`\\n${separator}\\n`),\n    prompt_separator: separator,\n    alt_texts: altTexts.join(`\\n${separator}\\n`),\n    visual_direction: clean(output.visual_direction),\n    brand_fit_notes: clean(output.brand_fit_notes),\n    status: prompts.length ? 'Ready for Image Generation' : 'Needs Review - Missing Prompt',\n    created_at: new Date().toISOString(),\n    raw_ai_json: JSON.stringify(output)\n  }\n}];"
+      },
+      "id": "0c1f9e90-f8a2-423c-9639-7c7a4702c438",
+      "name": "Code: Normalize Refined Idea",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        144
+      ],
+      "notes": "Stores carousel prompts in one cell separated by the configured separator."
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_OUTPUT_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Refined_Ideas"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Idea Title": "={{ $json.idea_title }}",
+            "Content Type": "={{ $json.post_format }}",
+            "Platform": "Instagram",
+            "Target Audience": "={{ $json.brand_fit_notes }}",
+            "Key Message": "={{ $json.content_angle }}",
+            "Keywords": "={{ $json.hashtags }}",
+            "Content Pillars": "={{ $json.visual_direction }}",
+            "Draft Link": "={{ $json.source_url }}",
+            "Assets Link": "={{ $json.source_display_url }}",
+            "Tags": "={{ $json.hashtags }}",
+            "Status": "={{ $json.status }}",
+            "Notes": "={{ \"Prompts:\\n\" + $json.generation_prompts + \"\\n\\nAlt Texts:\\n\" + $json.alt_texts + \"\\n\\nSource Caption:\\n\" + $json.source_caption }}",
+            "Content ID ": "={{ $json.source_post_id }}"
+          },
+          "matchingColumns": [
+            "Content ID "
+          ],
+          "schema": [
+            {
+              "id": "Content ID ",
+              "displayName": "Content ID ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Idea Title",
+              "displayName": "Idea Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Content Type",
+              "displayName": "Content Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Platform",
+              "displayName": "Platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Target Audience",
+              "displayName": "Target Audience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Key Message",
+              "displayName": "Key Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Keywords",
+              "displayName": "Keywords",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Content Pillars",
+              "displayName": "Content Pillars",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Author/Assignee",
+              "displayName": "Author/Assignee",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Reviewer",
+              "displayName": "Reviewer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Draft Link",
+              "displayName": "Draft Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Assets Link",
+              "displayName": "Assets Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Tags",
+              "displayName": "Tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e8aeb862-6913-45cb-b314-1f6535f74478",
+      "name": "Google Sheets: Upsert Refined Idea",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3376,
+        144
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Saves fresh brand-ready prompts into the same Google Sheet, in the Refined_Ideas tab."
+    },
+    {
+      "parameters": {
+        "amount": 8
+      },
+      "id": "509564ba-2e10-4719-9e8e-806f3fdf8bc5",
+      "name": "Wait: AI Rate Limit Cushion",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3632,
+        144
+      ],
+      "webhookId": "62c82a7d-9840-4da1-89a0-f942a02e9004",
+      "notes": "Small pause before returning to the next scraped post."
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1712,
+        -64
+      ],
+      "id": "a2b00354-ecca-462f-89c9-d8d445678fc6",
+      "name": "No Operation, do nothing"
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "result.image",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        2848,
+        144
+      ],
+      "id": "ff3d9287-5a9f-4134-ac04-82821c85bd7c",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list"
+        },
+        "text": "analyze this image and gernate the refine prompt for this image to regernate it.",
+        "inputType": "={{ $json.source_display_url }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        2272,
+        144
+      ],
+      "id": "33297184-bc8e-4b1c-8337-6862f35a2d60",
+      "name": "Analyze image"
+    }
+  ],
+  "connections": {
+    "Manual Test Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set: Editable Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set: Editable Configuration": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets: Read Existing Refined Ideas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets: Read Existing Refined Ideas": {
+      "main": [
+        [
+          {
+            "node": "Code: Store Existing Idea IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Store Existing Idea IDs": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets: Read Scraped Instagram Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets: Read Scraped Instagram Posts": {
+      "main": [
+        [
+          {
+            "node": "Code: Select Posts to Refine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Select Posts to Refine": {
+      "main": [
+        [
+          {
+            "node": "Loop: One Instagram Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop: One Instagram Post": {
+      "main": [
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP: Download Display Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: Download Display Image": {
+      "main": [
+        [
+          {
+            "node": "Code: Build OpenAI Vision Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Build OpenAI Vision Request": {
+      "main": [
+        [
+          {
+            "node": "Analyze image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI: Refine Instagram Idea from Image": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Normalize Refined Idea": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets: Upsert Refined Idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets: Upsert Refined Idea": {
+      "main": [
+        [
+          {
+            "node": "Wait: AI Rate Limit Cushion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait: AI Rate Limit Cushion": {
+      "main": [
+        [
+          {
+            "node": "Loop: One Instagram Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Code: Normalize Refined Idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze image": {
+      "main": [
+        [
+          {
+            "node": "OpenAI: Refine Instagram Idea from Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule: Daily at 10:00": {
+      "main": [
+        [
+          {
+            "node": "Set: Editable Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
