@@ -1,0 +1,1592 @@
+{
+  "name": "Content Repurposing Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0179cf78-f65d-4498-9a27-8bed7253fc0f",
+      "name": "Manual Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -592,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://your-blog.example.com/feed/",
+        "options": {}
+      },
+      "id": "0b52b973-225a-4dc6-bb92-2fb79948b629",
+      "name": "Read RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -400,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.link }}",
+        "options": {}
+      },
+      "id": "00bd26ae-33f4-4755-88d3-0926fb15351e",
+      "name": "Fetch Article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -208,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "=title",
+              "cssSelector": "=h1.entry-title"
+            },
+            {
+              "key": "date",
+              "cssSelector": ".post-date"
+            },
+            {
+              "key": "author",
+              "cssSelector": ".ai-plus-single-meta a.fw-semibold"
+            },
+            {
+              "key": "content",
+              "cssSelector": ".entry-content"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "03a90db6-53d8-4430-823f-45975d42226e",
+      "name": "Extract Text",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        -32,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-haiku-5-5",
+          "mode": "list"
+        },
+        "options": {
+          "maxTokensToSample": 8192,
+          "thinkingMode": "disabled"
+        }
+      },
+      "id": "7315ff75-7f00-413b-aa6f-91e63f1e6876",
+      "name": "Instagram Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        592,
+        -544
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"title\": \"headline\",\n  \"post_content\": \"full post text\",\n  \"image_prompt\": \"detailed image generation prompt\",\n  \"hashtags\": [\"#example1\", \"#example2\", \"#example3\"]\n}"
+      },
+      "id": "4be2068a-f44c-4138-b219-690aa2002af9",
+      "name": "Instagram Format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        736,
+        -544
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.cloudflare.com/client/v4/accounts/YOUR_CLOUDFLARE_ACCOUNT_ID/ai/run/@cf/bytedance/stable-diffusion-xl-lightning",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "cloudflareApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "prompt",
+              "value": "={{ $json.output.image_prompt }}"
+            },
+            {
+              "name": "width",
+              "value": "={{ 1024 }}"
+            },
+            {
+              "name": "height",
+              "value": "={{ 768 }}"
+            },
+            {
+              "name": "num_steps",
+              "value": "={{ 8 }}"
+            },
+            {
+              "name": "guidance",
+              "value": "={{ 7.5 }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "image.png"
+            }
+          }
+        }
+      },
+      "id": "f284c11b-a0ce-4340-8283-65c068fd0c66",
+      "name": "Instagram Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1136,
+        -368
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Blog title: {{ $json.title }}\nBlog URL: {{ $('Read RSS').item.json.link }}\n\nArticle:\n{{ $json.content }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the Facebook Page manager for a tech and AI blog. Turn the article into one Facebook post. Use only facts from the article.\n\ntitle: a clear, curiosity-driven headline of 12 words or fewer.\npost_content: 40-80 words, conversational, ends with one question to start discussion, then the blog URL.\nhashtags: choose popular, relevant hashtags for Facebook on this topic (no tools are available). Return 2-4 only.\nimage_prompt: see image rules. Make it friendly, clear and shareable.\n\nimage_prompt rules:\n- Write one detailed prompt of 60-100 words describing a professional, high-quality 4:3 landscape image that visually matches the post_content.\n- Include: main subject, scene, composition, lighting, color palette (teal #1f7fa8 as the accent), camera or illustration style, and mood.\n- Style: modern editorial tech photography or clean 3D illustration. Sharp, high detail, professional.\n- Do NOT include any text, words, letters, numbers, logos or watermarks in the image. Leave the bottom-right corner uncluttered."
+        }
+      },
+      "id": "e95cae9f-d50c-4779-acad-1067b1713e9f",
+      "name": "Facebook Writer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        592,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-haiku-5-5",
+          "mode": "list"
+        },
+        "options": {
+          "maxTokensToSample": 8192,
+          "thinkingMode": "disabled"
+        }
+      },
+      "id": "fbd55a74-c56e-4392-b254-4418ec4d64f0",
+      "name": "Facebook Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        592,
+        -736
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"title\": \"headline\",\n  \"post_content\": \"full post text\",\n  \"image_prompt\": \"detailed image generation prompt\",\n  \"hashtags\": [\"#example1\", \"#example2\", \"#example3\"]\n}"
+      },
+      "id": "4ff2abac-6b32-4461-b6f7-ea24827734be",
+      "name": "Facebook Format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        736,
+        -736
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Blog title: {{ $json.title }}\nBlog URL: {{ $('Read RSS').item.json.link }}\n\nArticle:\n{{ $json.content }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the X manager for a tech and AI blog. Turn the article into one post. Use only facts from the article.\n\ntitle: a 5-8 word hook.\npost_content: under 200 characters, punchy, with a clear opinion or insight. Do not include hashtags or the URL, because they are added later. The total post must stay under 280 characters.\nhashtags: choose popular, relevant hashtags for X on this topic (no tools are available). Return at most 2.\nimage_prompt: see image rules. Make it sharp, high contrast and minimal.\n\nimage_prompt rules:\n- Write one detailed prompt of 60-100 words describing a professional, high-quality 4:3 landscape image that visually matches the post_content.\n- Include: main subject, scene, composition, lighting, color palette (teal #1f7fa8 as the accent), camera or illustration style, and mood.\n- Style: modern editorial tech photography or clean 3D illustration. Sharp, high detail, professional.\n- Do NOT include any text, words, letters, numbers, logos or watermarks in the image. Leave the bottom-right corner uncluttered."
+        }
+      },
+      "id": "a728836f-15cc-4291-b974-ce0a36f541cf",
+      "name": "X Writer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        592,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-haiku-5-5",
+          "mode": "list"
+        },
+        "options": {
+          "maxTokensToSample": 8192,
+          "thinkingMode": "disabled"
+        }
+      },
+      "id": "b8b0d8ff-3b87-46a3-bf2b-7b4057fa61e9",
+      "name": "X Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        592,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"title\": \"headline\",\n  \"post_content\": \"full post text\",\n  \"image_prompt\": \"detailed image generation prompt\",\n  \"hashtags\": [\"#example1\", \"#example2\", \"#example3\"]\n}"
+      },
+      "id": "e8a96dea-50b3-41f9-96a8-311a16333ab3",
+      "name": "X Format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        736,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Blog title: {{ $json.title }}\nBlog URL: {{ $('Read RSS').item.json.link }}\n\nArticle:\n{{ $json.content }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the LinkedIn manager for a tech and AI blog. Turn the article into one LinkedIn post. Use only facts from the article.\n\ntitle: a professional hook of 12 words or fewer.\npost_content: 120-180 words. One-line hook, short paragraphs, one practical takeaway, ends with a question, then the blog URL on its own line.\nhashtags: choose hashtags professionals use on LinkedIn for this topic (no tools are available). Return 3-5.\nimage_prompt: see image rules. Make it clean, corporate and credible.\n\nimage_prompt rules:\n- Write one detailed prompt of 60-100 words describing a professional, high-quality 4:3 landscape image that visually matches the post_content.\n- Include: main subject, scene, composition, lighting, color palette (teal #1f7fa8 as the accent), camera or illustration style, and mood.\n- Style: modern editorial tech photography or clean 3D illustration. Sharp, high detail, professional.\n- Do NOT include any text, words, letters, numbers, logos or watermarks in the image. Leave the bottom-right corner uncluttered."
+        }
+      },
+      "id": "b6cdaa20-f8ac-4f5d-848f-d9ba9d538df1",
+      "name": "LinkedIn Writer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        592,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-haiku-5-5",
+          "mode": "list"
+        },
+        "options": {
+          "maxTokensToSample": 8192,
+          "thinkingMode": "disabled"
+        }
+      },
+      "id": "a515e391-dbdf-4884-a64a-2fc9b9a730d7",
+      "name": "LinkedIn Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        592,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"title\": \"headline\",\n  \"post_content\": \"full post text\",\n  \"image_prompt\": \"detailed image generation prompt\",\n  \"hashtags\": [\"#example1\", \"#example2\", \"#example3\"]\n}"
+      },
+      "id": "288e73eb-37d1-4059-8070-eaa2752181b2",
+      "name": "LinkedIn Format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        736,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.cloudflare.com/client/v4/accounts/YOUR_CLOUDFLARE_ACCOUNT_ID/ai/run/@cf/bytedance/stable-diffusion-xl-lightning",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "cloudflareApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "prompt",
+              "value": "={{ $json.output.image_prompt }}"
+            },
+            {
+              "name": "width",
+              "value": "={{ 1024 }}"
+            },
+            {
+              "name": "height",
+              "value": "={{ 768 }}"
+            },
+            {
+              "name": "num_steps",
+              "value": "={{ 8 }}"
+            },
+            {
+              "name": "guidance",
+              "value": "={{ 7.5 }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "image.png"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1136,
+        -192
+      ],
+      "id": "da30b75e-818c-4b3e-a682-f89994d9df56",
+      "name": "Facebook Image"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.cloudflare.com/client/v4/accounts/YOUR_CLOUDFLARE_ACCOUNT_ID/ai/run/@cf/bytedance/stable-diffusion-xl-lightning",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "cloudflareApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "prompt",
+              "value": "={{ $json.output.image_prompt }}"
+            },
+            {
+              "name": "width",
+              "value": "={{ 1024 }}"
+            },
+            {
+              "name": "height",
+              "value": "={{ 768 }}"
+            },
+            {
+              "name": "num_steps",
+              "value": "={{ 8 }}"
+            },
+            {
+              "name": "guidance",
+              "value": "={{ 7.5 }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "image.png"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1136,
+        32
+      ],
+      "id": "a1c331e1-f2e3-461c-b301-917713cf50bd",
+      "name": "X Image"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.cloudflare.com/client/v4/accounts/YOUR_CLOUDFLARE_ACCOUNT_ID/ai/run/@cf/bytedance/stable-diffusion-xl-lightning",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "cloudflareApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "prompt",
+              "value": "={{ $json.output.image_prompt }}"
+            },
+            {
+              "name": "width",
+              "value": "={{ 1024 }}"
+            },
+            {
+              "name": "height",
+              "value": "={{ 768 }}"
+            },
+            {
+              "name": "num_steps",
+              "value": "={{ 8 }}"
+            },
+            {
+              "name": "guidance",
+              "value": "={{ 7.5 }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "image.png"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1136,
+        208
+      ],
+      "id": "65925632-f13b-44c2-8515-7091c9609c24",
+      "name": "LinkedIn Image"
+    },
+    {
+      "parameters": {
+        "authentication": "airtableOAuth2Api",
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_INSTAGRAM_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Blog URL": "={{ $('Read RSS').item.json.link }}",
+            "Hashtags": "={{ $('Instagram Writer').item.json.output.hashtags.join(' ') }}",
+            "Image Prompt": "={{ $('Instagram Writer').item.json.output.image_prompt }}",
+            "Post Content": "={{ $('Instagram Writer').item.json.output.post_content }}",
+            "Title": "={{ $('Instagram Writer').item.json.output.title }}",
+            "Image URL": "={{ $json.data.url }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Post Content",
+              "displayName": "Post Content",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Hashtags",
+              "displayName": "Hashtags",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Image Prompt",
+              "displayName": "Image Prompt",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Blog URL",
+              "displayName": "Blog URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Image URL",
+              "displayName": "Image URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Image",
+              "displayName": "Image",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "583c3728-5d88-44eb-85d7-292e37c3ea5e",
+      "name": "Instagram Airtable",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1664,
+        -368
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "airtableOAuth2Api",
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_FACEBOOK_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Blog URL": "={{ $('Read RSS').item.json.link }}",
+            "Hashtags": "={{ $('Facebook Writer').item.json.output.hashtags.join(' ') }}",
+            "Image Prompt": "={{ $('Facebook Writer').item.json.output.image_prompt }}",
+            "Post Content": "={{ $('Facebook Writer').item.json.output.post_content }}",
+            "Title": "={{ $('Facebook Writer').item.json.output.title }}",
+            "Image URL": "={{ $json.data.url }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Post Content",
+              "displayName": "Post Content",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Hashtags",
+              "displayName": "Hashtags",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Image Prompt",
+              "displayName": "Image Prompt",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Blog URL",
+              "displayName": "Blog URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Image URL",
+              "displayName": "Image URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Image",
+              "displayName": "Image",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "8b0b03cb-8bef-4fc7-83ec-e1235cd292a7",
+      "name": "Facebook Airtable",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1664,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "airtableOAuth2Api",
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_X_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Blog URL": "={{ $('Read RSS').item.json.link }}",
+            "Hashtags": "={{ $('X Writer').item.json.output.hashtags.join(' ') }}",
+            "Image Prompt": "={{ $('X Writer').item.json.output.image_prompt }}",
+            "Post Content": "={{ $('X Writer').item.json.output.post_content }}",
+            "Title": "={{ $('X Writer').item.json.output.title }}",
+            "Image URL": "={{ $json.data.url }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Post Content",
+              "displayName": "Post Content",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Hashtags",
+              "displayName": "Hashtags",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Image Prompt",
+              "displayName": "Image Prompt",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Blog URL",
+              "displayName": "Blog URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Image URL",
+              "displayName": "Image URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Image",
+              "displayName": "Image",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "63c85e48-406b-48a8-ba94-f38ffce8a5ca",
+      "name": "X Airtable",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1664,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "airtableOAuth2Api",
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_LINKEDIN_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Blog URL": "={{ $('Read RSS').item.json.link }}",
+            "Hashtags": "={{ $('LinkedIn Writer').item.json.output.hashtags.join(' ') }}",
+            "Image Prompt": "={{ $('LinkedIn Writer').item.json.output.image_prompt }}",
+            "Post Content": "={{ $('LinkedIn Writer').item.json.output.post_content }}",
+            "Title": "={{ $('LinkedIn Writer').item.json.output.title }}",
+            "Image URL": "={{ $json.data.url }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Post Content",
+              "displayName": "Post Content",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Hashtags",
+              "displayName": "Hashtags",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Image Prompt",
+              "displayName": "Image Prompt",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Blog URL",
+              "displayName": "Blog URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Image URL",
+              "displayName": "Image URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Image",
+              "displayName": "Image",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "1ee7d152-9507-4fd6-b023-e95191e07b0c",
+      "name": "LinkedIn Airtable",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1664,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Blog title: {{ $json.title }}\nBlog URL: {{ $('Read RSS').item.json.link }}\n\nArticle:\n{{ $json.content }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the Instagram manager for a tech and AI blog. Turn the article into one Instagram post. Use only facts from the article.\n\ntitle: a punchy hook of 8 words or fewer.\npost_content: 80-130 words. Hook on line one, short lines with line breaks, 2-4 emojis, end with \"Link in bio\".\nhashtags: choose hashtags that are popular on Instagram and relevant to this topic (no tools are available; rely on your own knowledge). Return 8-12, mixing broad and niche. Do not use banned or irrelevant tags.\nimage_prompt: see image rules. Make it bold, modern and scroll-stopping.\n\nimage_prompt rules:\n- Write one detailed prompt of 60-100 words describing a professional, high-quality 4:3 landscape image that visually matches the post_content.\n- Include: main subject, scene, composition, lighting, color palette (teal #1f7fa8 as the accent), camera or illustration style, and mood.\n- Style: modern editorial tech photography or clean 3D illustration. Sharp, high detail, professional.\n- Do NOT include any text, words, letters, numbers, logos or watermarks in the image. Leave the bottom-right corner uncluttered."
+        }
+      },
+      "id": "ee1f3d35-d5a7-4285-8ba9-abfcce0618b2",
+      "name": "Instagram Writer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        592,
+        -368
+      ]
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        128,
+        -64
+      ],
+      "id": "2df9b096-f0d3-419f-98ff-072488ea4aac",
+      "name": "Latest Post"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.imgbb.com/1/upload",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "YOUR_IMGBB_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "image",
+              "inputDataFieldName": "image.png"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1392,
+        -192
+      ],
+      "id": "0a648cc0-f932-4316-a176-3b61f01bc81e",
+      "name": "Facebook Upload"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.imgbb.com/1/upload",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "YOUR_IMGBB_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "image",
+              "inputDataFieldName": "image.png"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1408,
+        32
+      ],
+      "id": "d52852c1-28a7-4ae9-ada7-7c97d343d18c",
+      "name": "X Upload"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.imgbb.com/1/upload",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "YOUR_IMGBB_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "image",
+              "inputDataFieldName": "image.png"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1392,
+        -368
+      ],
+      "id": "a5b6c110-fe79-4379-9333-dd22bec2d394",
+      "name": "Instagram Upload"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.imgbb.com/1/upload",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "YOUR_IMGBB_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "image",
+              "inputDataFieldName": "image.png"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1408,
+        208
+      ],
+      "id": "33034b6d-2640-431c-8d30-b684922f8b6f",
+      "name": "LinkedIn Upload"
+    },
+    {
+      "parameters": {
+        "content": "## 🚀 Content Repurposing Workflow\nTurns every new post on your-blog.example.com into ready-to-review social posts.\n\n**Flow:** Blog RSS → read the article → AI writes one post per platform → AI creates an image for each → image gets a public link → draft saved in Airtable → Telegram message.\n\n**Platforms:** Instagram, Facebook, X and LinkedIn (all four run side by side).",
+        "height": 300,
+        "width": 900,
+        "color": 6
+      },
+      "id": "718f60d8-9327-4bc5-af40-c66d13d155ee",
+      "name": "Note - Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -544
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1️⃣ Get the blog post\nReads the blog RSS feed, opens the latest article page, extracts the title and clean text, and keeps only the newest post so the AI agents get tidy input.",
+        "height": 280,
+        "width": 900,
+        "color": 4
+      },
+      "id": "a0cda39d-2a13-4092-89f8-d3e00fbe043b",
+      "name": "Note - Step 1 Get Blog Post",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2️⃣ AI writes the posts\nOne Claude AI agent per platform (Writer). Each has its own writing rules (tone, length, hashtags) and returns a title, post text, hashtags and an image prompt in a fixed format (the Format node).",
+        "height": 1672,
+        "width": 440,
+        "color": 5
+      },
+      "id": "969f2a99-5be7-4ce5-b6ce-15e05326f719",
+      "name": "Note - Step 2 AI Writes Posts",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        496,
+        -912
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3️⃣ Create the image\nCloudflare AI (Stable Diffusion XL) turns each image prompt into a picture. The result is a file, not a link.",
+        "height": 900,
+        "width": 260,
+        "color": 3
+      },
+      "id": "4871f5d8-c3c9-43ac-b8cf-49c00218a735",
+      "name": "Note - Step 3 Create Images",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1056,
+        -544
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4️⃣ Get a public image link\nUploads each image to ImgBB so it gets a link anyone can open. This link is saved in Airtable and sent to Telegram.",
+        "height": 900,
+        "width": 260,
+        "color": 2
+      },
+      "id": "782559c0-11f0-4ec3-bf92-4ef32b2adc6d",
+      "name": "Note - Step 4 Public Image Link",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1328,
+        -544
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5️⃣ Save drafts to Airtable\nEach post goes into its own platform table with title, text, hashtags, image prompt, blog link and image link, ready for your review.",
+        "height": 900,
+        "width": 280
+      },
+      "id": "ab9ed287-644f-4b84-9a3d-7fc7be1f3a2f",
+      "name": "Note - Step 5 Save to Airtable",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        -544
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 6️⃣ Telegram alert\nSends you a personal message for every saved post with its title and image link. Add your bot credential and chat ID here.",
+        "height": 300,
+        "width": 300,
+        "color": 7
+      },
+      "id": "bce7d000-c5ff-45ba-a22e-345d84655469",
+      "name": "Note - Step 6 Telegram Alert",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2128,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=Hi there 👋 Your new post is ready!\n\n📝 {{ $json.fields?.Title ?? $json.Title }}\n🖼️ {{ $json.fields?.['Image URL'] ?? $json['Image URL'] }}\n\nIt's saved as a draft in Airtable. Take a look and approve it when you're happy.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2224,
+        -96
+      ],
+      "id": "19534ca3-e03d-4de9-83a8-16d4ef6af7e3",
+      "name": "Telegram Alert",
+      "webhookId": "343e5f33-42c9-4979-829c-421738503ae5"
+    }
+  ],
+  "connections": {
+    "Manual Start": {
+      "main": [
+        [
+          {
+            "node": "Read RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read RSS": {
+      "main": [
+        [
+          {
+            "node": "Fetch Article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Article": {
+      "main": [
+        [
+          {
+            "node": "Extract Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text": {
+      "main": [
+        [
+          {
+            "node": "Latest Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Latest Post": {
+      "main": [
+        [
+          {
+            "node": "Instagram Writer",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Facebook Writer",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "X Writer",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "LinkedIn Writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram Writer": {
+      "main": [
+        [
+          {
+            "node": "Instagram Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Facebook Writer": {
+      "main": [
+        [
+          {
+            "node": "Facebook Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "X Writer": {
+      "main": [
+        [
+          {
+            "node": "X Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn Writer": {
+      "main": [
+        [
+          {
+            "node": "LinkedIn Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Instagram Writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Facebook Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Facebook Writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "X Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "X Writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "LinkedIn Writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram Format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Instagram Writer",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Facebook Format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Facebook Writer",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "X Format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "X Writer",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn Format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "LinkedIn Writer",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram Image": {
+      "main": [
+        [
+          {
+            "node": "Instagram Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Facebook Image": {
+      "main": [
+        [
+          {
+            "node": "Facebook Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "X Image": {
+      "main": [
+        [
+          {
+            "node": "X Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn Image": {
+      "main": [
+        [
+          {
+            "node": "LinkedIn Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram Upload": {
+      "main": [
+        [
+          {
+            "node": "Instagram Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Facebook Upload": {
+      "main": [
+        [
+          {
+            "node": "Facebook Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "X Upload": {
+      "main": [
+        [
+          {
+            "node": "X Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn Upload": {
+      "main": [
+        [
+          {
+            "node": "LinkedIn Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram Airtable": {
+      "main": [
+        [
+          {
+            "node": "Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Facebook Airtable": {
+      "main": [
+        [
+          {
+            "node": "Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "X Airtable": {
+      "main": [
+        [
+          {
+            "node": "Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn Airtable": {
+      "main": [
+        [
+          {
+            "node": "Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  }
+}
