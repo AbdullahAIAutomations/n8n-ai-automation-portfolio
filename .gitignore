@@ -1,0 +1,41 @@
+# ──────────────────────────────────────────────────────────────
+#  Secrets & credentials — never commit real keys
+# ──────────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
+secrets/
+credentials/
+credentials*.json
+**/credentials*.json
+
+# Raw n8n exports / backups that may contain credentials, pinData or personal data.
+# Only the sanitized workflow JSON files in workflows/ belong in this repository.
+*.raw.json
+*.backup.json
+*.dump.json
+n8n-export-raw*.json
+
+# ──────────────────────────────────────────────────────────────
+#  OS / editor noise
+# ──────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# ──────────────────────────────────────────────────────────────
+#  Node tooling (if you add helper scripts)
+# ──────────────────────────────────────────────────────────────
+node_modules/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
