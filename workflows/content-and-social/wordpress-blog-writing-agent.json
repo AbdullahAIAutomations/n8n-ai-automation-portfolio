@@ -1,0 +1,797 @@
+{
+  "name": "WordPress Blog Writing Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -880,
+        -128
+      ],
+      "id": "4f75a821-b8d9-4c0b-8d76-4bb7079ec4e7",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "Ready"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -656,
+        -128
+      ],
+      "id": "92093109-841b-4a52-8af5-2296442ab948",
+      "name": "Get row(s) in sheet",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\n// ---------- Helpers ----------\nconst clean = (v) =>\n  v === undefined || v === null ? '' : String(v).trim().replace(/\\s+/g, ' ');\n\nconst toList = (v) =>\n  clean(v)\n    .split(',')\n    .map((s) => s.trim())\n    .filter(Boolean);\n\nconst slugify = (v) =>\n  clean(v)\n    .toLowerCase()\n    .replace(/[^a-z0-9\\s-]/g, '')\n    .replace(/\\s+/g, '-')\n    .replace(/-+/g, '-')\n    .replace(/^-|-$/g, '');\n\n// ---------- Find valid ideas ----------\nconst validRows = items\n  .map((item) => item.json)\n  .filter(\n    (r) =>\n      clean(r['Topic']) &&\n      clean(r['Primary Keyword']) &&\n      clean(r['Status']).toLowerCase() === 'ready'\n  );\n\n// ---------- Output 1: No idea found ----------\nif (validRows.length === 0) {\n  return [\n    {\n      json: {\n        idea_found: false,\n        message: 'No idea found',\n      },\n    },\n  ];\n}\n\n// ---------- Output 2: Idea found (first Ready row) ----------\nconst r = validRows[0];\nconst topic = clean(r['Topic']);\n\nreturn [\n  {\n    json: {\n      idea_found: true,\n      message: 'Idea found',\n      row_number: r['row_number'],\n      topic: topic,\n      status: clean(r['Status']),\n      primary_keyword: clean(r['Primary Keyword']).toLowerCase(),\n      secondary_keywords: toList(r['Secondary Keywords']),\n      search_intent: clean(r['Search Intent']),\n      target_audience: clean(r['Target Audience']),\n      tone_style: clean(r['Tone / Style']),\n      word_count: Number(r['Word Count']) || 1200,\n      blog_type: clean(r['Blog Type']),\n      internal_links: toList(r['Internal Links']),\n      publish_date: clean(r['Publish Date']) || null,\n      category_id: Number(r['Category']) || 2,\n      seo_title: clean(r['SEO Title']),\n      meta_description: clean(r['Meta Description']),\n      slug: clean(r['Slug']) || slugify(topic),\n      tags: toList(r['Tags']),\n\n      // ---------- Image fields ----------\n      featured_image_prompt:\n        clean(r['Featured Image Prompt']) ||\n        `Editorial illustration for a tech blog post about ${topic}, modern, clean, no text`,\n      featured_image_id: Number(r['Featured Image ID']) || null,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -432,
+        -128
+      ],
+      "id": "ff337182-690c-464c-9326-b9ba4e0225e3",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "594fcd69-0a63-4de6-8e44-d81b7c85db6a",
+              "leftValue": "={{ $json.idea_found }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -208,
+        -128
+      ],
+      "id": "f3afe0ee-6e9c-49a1-a97a-4f11d02c9707",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.pushover",
+      "typeVersion": 1,
+      "position": [
+        0,
+        32
+      ],
+      "id": "fbe5da73-3d9c-461d-9fda-810fec1f46c4",
+      "name": "Push a message"
+    },
+    {
+      "parameters": {
+        "url": "https://serpapi.com/search.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.primary_keyword }}"
+            },
+            {
+              "name": "num",
+              "value": "10"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        48,
+        -272
+      ],
+      "id": "e74fe126-567d-49d2-b69c-996d51fab00f",
+      "name": "Serp search"
+    },
+    {
+      "parameters": {
+        "jsCode": "const idea = $('If').first().json;\nconst searchData = $input.first().json;\n\n// ---------- Helpers ----------\nconst clean = (v) =>\n  v === undefined || v === null ? '' : String(v).trim().replace(/\\s+/g, ' ');\n\nconst getDomain = (url) => {\n  try {\n    return new URL(url).hostname.replace(/^www\\./, '');\n  } catch (e) {\n    return '';\n  }\n};\n\nconst dedupeBy = (arr, key) => {\n  const seen = new Set();\n  return arr.filter((item) => {\n    const k = (item[key] || '').toLowerCase();\n    if (!k || seen.has(k)) return false;\n    seen.add(k);\n    return true;\n  });\n};\n\n// ---------- News (news box, if Google shows one) ----------\nconst rawNews = searchData.top_stories || searchData.news_results || [];\n\nconst news = dedupeBy(\n  rawNews.map((n) => ({\n    title: clean(n.title),\n    source: clean(typeof n.source === 'object' ? n.source?.name : n.source),\n    date: clean(n.date),\n    snippet: clean(n.snippet),\n    link: clean(n.link),\n  })),\n  'link'\n)\n  .filter((n) => n.title && n.link)\n  .slice(0, 8);\n\n// ---------- Top organic results ----------\nconst topPages = dedupeBy(\n  (searchData.organic_results || []).map((o) => ({\n    title: clean(o.title),\n    date: clean(o.date),\n    snippet: clean(o.snippet),\n    link: clean(o.link),\n    domain: getDomain(o.link),\n  })),\n  'link'\n)\n  .filter((p) => p.title && p.link)\n  .slice(0, 8);\n\n// ---------- People Also Ask ----------\nconst faqQuestions = [\n  ...new Set(\n    (searchData.related_questions || [])\n      .map((q) => clean(q.question))\n      .filter(Boolean)\n  ),\n].slice(0, 5);\n\n// ---------- Related searches ----------\nconst relatedSearches = [\n  ...new Set(\n    (searchData.related_searches || [])\n      .map((s) => clean(s.query))\n      .filter(Boolean)\n  ),\n].slice(0, 8);\n\n// ---------- Text block for the AI prompt ----------\nconst research_summary = [\n  'LATEST NEWS:',\n  ...(news.length\n    ? news.map(\n        (n, i) =>\n          `${i + 1}. ${n.title} (${n.source || 'unknown'}${n.date ? ', ' + n.date : ''})${n.snippet ? ' - ' + n.snippet : ''}`\n      )\n    : ['None found']),\n  '',\n  'TOP RESULTS:',\n  ...(topPages.length\n    ? topPages.map(\n        (p, i) =>\n          `${i + 1}. ${p.title} [${p.domain}]${p.date ? ' (' + p.date + ')' : ''}${p.snippet ? ' - ' + p.snippet : ''}`\n      )\n    : ['None found']),\n  '',\n  'PEOPLE ALSO ASK:',\n  ...(faqQuestions.length\n    ? faqQuestions.map((q, i) => `${i + 1}. ${q}`)\n    : ['None found']),\n  '',\n  'RELATED SEARCHES:',\n  relatedSearches.length ? relatedSearches.join(', ') : 'None found',\n].join('\\n');\n\n// ---------- Output ----------\nreturn [\n  {\n    json: {\n      ...idea,\n      news,\n      top_pages: topPages,\n      faq_questions: faqQuestions,\n      related_searches: relatedSearches,\n      source_links: [...news, ...topPages].map((x) => x.link),\n      research_summary,\n      has_research: news.length > 0 || topPages.length > 0,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        -272
+      ],
+      "id": "42163c62-64f0-491b-b4a4-bcc812275f89",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a blog post using this brief.\n\nTopic: {{ $json.topic }}\nPrimary keyword: {{ $json.primary_keyword }}\nSecondary keywords: {{ $json.secondary_keywords.join(', ') }}\nSearch intent: {{ $json.search_intent }}\nAudience: {{ $json.target_audience }}\nTone: {{ $json.tone_style }}\nBlog type: {{ $json.blog_type }}\nTarget length: about {{ $json.word_count }} words\n\nRESEARCH (your only source of facts):\n{{ $json.research_summary }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an SEO blog writer for your-blog.example.com, a tech and AI news blog.\n\nRULES:\n- Use only facts found in the research. Never invent dates, numbers, model names, or quotes.\n- If the research does not cover a point, leave it out.\n- Paraphrase everything in your own words. Never copy sentences from sources.\n- Match the requested tone, blog type, and word count.\n- Use the primary keyword naturally in the first paragraph, in at least one h2, and in the conclusion. Do not stuff it.\n- Structure: short intro, clear h2/h3 sections, a FAQ section answering the \"People Also Ask\" questions, and a short conclusion.\n- final_content is HTML only (h2, h3, p, ul, li, strong). Do not include an h1, because WordPress adds the title.\n- Use single quotes for any HTML attributes so the JSON stays valid.\n- featured_image_prompt: describe a modern editorial illustration related to the topic. Mention style, colors, and composition. No text, logos, brand names, or real people in the image.\n- seo_title under 60 characters. meta_description 140 to 160 characters."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        496,
+        -272
+      ],
+      "id": "eb916f70-c6a9-49f2-94ae-4c04c4cb9def",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list"
+        },
+        "responsesApiEnabled": false,
+        "options": {
+          "responseFormat": "json_object",
+          "temperature": 0.7
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        496,
+        0
+      ],
+      "id": "ec0fda2e-a32a-4e20-ac83-8dff93ac22ed",
+      "name": "OpenAI Chat Model"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"seo_title\": \"New AI Models October 2026: Full List\",\n  \"meta_description\": \"Every major AI model released in October 2026 in one place, with release dates, key features, and what each one means for developers.\",\n  \"slug\": \"new-ai-models-october-2026\",\n  \"tags\": \"ai models, ai news, openai, google gemini, claude\",\n  \"featured_image_prompt\": \"A modern editorial illustration of glowing AI chips on a dark blue background, clean composition, no text\",\n  \"final_content\": \"<h2>Heading</h2><p>Article paragraph.</p>\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        640,
+        192
+      ],
+      "id": "107bb983-ba08-4e95-a2fa-a56040a00683",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-image-1-mini"
+        },
+        "prompt": "={{ $json.output.featured_image_prompt }}\n\nStyle: modern editorial illustration for a tech blog header, clean layout, dark blue and teal color palette with soft glowing highlights, wide landscape composition, one clear focal point, plenty of empty space.\nDo not include any text, letters, numbers, logos, brand names, watermarks, or real people.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        864,
+        -272
+      ],
+      "id": "37e4d5f2-f9fb-42f2-be9b-83eccdcfa133",
+      "name": "Generate an image"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://your-blog.example.com/wp-json/wp/v2/media",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Disposition",
+              "value": "attachment; filename=\"new-ai-models-october-2026.png\""
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1088,
+        -272
+      ],
+      "id": "3192bbd2-378a-4ff2-a43c-98edf7612a01",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://your-blog.example.com/wp-json/wp/v2/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  title: $('Get row(s) in sheet').item.json.Topic,\n  content: $('AI Agent').item.json.output.final_content,\n  status: 'draft',\n  slug: $('AI Agent').item.json.output.slug,\n  excerpt: \"Every major AI model released in October 2026 in one place.\",\n  categories: [ Number($('Get row(s) in sheet').item.json.Category) ],\n  featured_media: $json.id\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1328,
+        -272
+      ],
+      "id": "d7c07da5-1f3f-478c-b2f6-c03456f36468",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "17427664-cf34-4251-9d82-285568136fb1",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "draft",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1536,
+        -272
+      ],
+      "id": "f17fa0c0-68cc-4b2f-a7c7-cdaebd1ab8e9",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.pushover",
+      "typeVersion": 1,
+      "position": [
+        1776,
+        -64
+      ],
+      "id": "d2a16c0d-43a2-4354-925e-106d02e7f587",
+      "name": "Push a message1"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Topic": "={{ $('Get row(s) in sheet').item.json.Topic }}",
+            "Status": "Done",
+            "Publish Date": "={{ $('HTTP Request1').item.json.date }}",
+            "Final Content": "={{ $('AI Agent').item.json.output.final_content }}",
+            "WP Post ID": "={{ $('HTTP Request1').item.json.id }}",
+            "Draft URL": "={{ $('HTTP Request1').item.json.link }}",
+            "Created At": "={{ $('HTTP Request1').item.json.date }}",
+            "Featured Image ID": "={{ $('HTTP Request').item.json.id }}",
+            "Featured Image Prompt": "={{ $('AI Agent').item.json.output.featured_image_prompt }}"
+          },
+          "matchingColumns": [
+            "Topic"
+          ],
+          "schema": [
+            {
+              "id": "Topic",
+              "displayName": "Topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Primary Keyword",
+              "displayName": "Primary Keyword",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Secondary Keywords",
+              "displayName": "Secondary Keywords",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Search Intent",
+              "displayName": "Search Intent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Target Audience",
+              "displayName": "Target Audience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Tone / Style",
+              "displayName": "Tone / Style",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Word Count",
+              "displayName": "Word Count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Blog Type",
+              "displayName": "Blog Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Internal Links",
+              "displayName": "Internal Links",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Publish Date",
+              "displayName": "Publish Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "SEO Title",
+              "displayName": "SEO Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Meta Description",
+              "displayName": "Meta Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Slug",
+              "displayName": "Slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Final Content",
+              "displayName": "Final Content",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Tags",
+              "displayName": "Tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "WP Post ID",
+              "displayName": "WP Post ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Draft URL",
+              "displayName": "Draft URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Error Log",
+              "displayName": "Error Log",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Created At",
+              "displayName": "Created At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Featured Image Prompt",
+              "displayName": "Featured Image Prompt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Featured Image ID",
+              "displayName": "Featured Image ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1792,
+        -288
+      ],
+      "id": "1d48da91-1e08-4328-83c6-626c3b096e96",
+      "name": "Update row in sheet"
+    },
+    {
+      "parameters": {
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.pushover",
+      "typeVersion": 1,
+      "position": [
+        2048,
+        -288
+      ],
+      "id": "bfaf7d73-c469-4460-9b48-8b966db08bf3",
+      "name": "Push a message2"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Serp search",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Push a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Serp search": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Generate an image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate an image": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Push a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Push a message2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
