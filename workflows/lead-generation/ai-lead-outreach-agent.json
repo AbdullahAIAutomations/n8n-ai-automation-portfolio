@@ -1,0 +1,625 @@
+{
+  "name": "AI Lead Outreach Agent - Airtable to Hostinger SMTP",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "86088eb1-1d87-455b-8a27-3fc2be111220",
+      "name": "Manual Test Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        720,
+        1632
+      ],
+      "notes": "Test first with a Ready Airtable record containing your own email."
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            },
+            {
+              "triggerAtHour": 14
+            },
+            {
+              "triggerAtHour": 18
+            }
+          ]
+        }
+      },
+      "id": "c5681959-66c5-47cd-a56f-f8add83a59c3",
+      "name": "Schedule: Outreach Times",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        1824
+      ],
+      "notes": "Processes one Ready lead at each scheduled time."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "30000000-0000-4000-8000-000000000001",
+              "name": "owner_name",
+              "value": "Your Name",
+              "type": "string"
+            },
+            {
+              "id": "30000000-0000-4000-8000-000000000002",
+              "name": "owner_bio",
+              "value": "I help businesses automate operations and sales workflows using AI agents, n8n automations, chatbots, CRM integrations, and practical web systems.",
+              "type": "string"
+            },
+            {
+              "id": "30000000-0000-4000-8000-000000000003",
+              "name": "service_being_pitched",
+              "value": "Custom AI agents and n8n automation systems tailored to the company's most relevant operational, lead-generation, customer-support, or website-conversion opportunity.",
+              "type": "string"
+            },
+            {
+              "id": "30000000-0000-4000-8000-000000000004",
+              "name": "how_i_help",
+              "value": "I build practical systems that reduce repetitive work, improve lead or customer response speed, connect existing tools, and turn manual processes into reliable automated workflows.",
+              "type": "string"
+            },
+            {
+              "id": "30000000-0000-4000-8000-000000000005",
+              "name": "portfolio_or_proof",
+              "value": "your-portfolio.example.com",
+              "type": "string"
+            },
+            {
+              "id": "30000000-0000-4000-8000-000000000006",
+              "name": "required_email_details",
+              "value": "Use myResearch as the primary source for the specific observation, desired result, and relevant solution used in the Hormozi-style email.",
+              "type": "string"
+            },
+            {
+              "id": "30000000-0000-4000-8000-000000000007",
+              "name": "tone",
+              "value": "friendly, concise, consultative, specific, respectful, and not hype-heavy",
+              "type": "string"
+            },
+            {
+              "id": "30000000-0000-4000-8000-000000000008",
+              "name": "cta",
+              "value": "Would you like me to send it over?",
+              "type": "string"
+            },
+            {
+              "id": "30000000-0000-4000-8000-000000000009",
+              "name": "sender_email",
+              "value": "contact@example.com",
+              "type": "string"
+            },
+            {
+              "id": "30000000-0000-4000-8000-000000000010",
+              "name": "sender_name",
+              "value": "Your Name",
+              "type": "string"
+            },
+            {
+              "id": "30000000-0000-4000-8000-000000000011",
+              "name": "signature",
+              "value": "Your Name\nYour Company",
+              "type": "string"
+            },
+            {
+              "id": "30000000-0000-4000-8000-000000000012",
+              "name": "opt_out_line",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7ef24c3d-2cee-4002-85ba-9e011a1ae67d",
+      "name": "Set: Owner Profile & Service Pitch",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        992,
+        1712
+      ],
+      "notes": "Edit your service pitch, proof, CTA, sender email, and signature here."
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_LEADS_TABLE_ID"
+        },
+        "filterByFormula": "AND({Status}='Ready', {Email}!='')",
+        "returnAll": false,
+        "limit": 1,
+        "options": {}
+      },
+      "id": "fb611cc6-9ef5-469e-98d1-31d8fc3a9a1b",
+      "name": "Airtable: Get One Ready Lead",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1232,
+        1712
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Returns one record with Status Ready. When no record matches, this branch ends."
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write one personalized B2B cold outreach email for this Airtable lead.\n\nLEAD DATA\nApollo Contact Id: {{ $('Airtable: Get One Ready Lead').first().json['Apollo Contact Id'] || '' }}\nFirst Name: {{ $('Airtable: Get One Ready Lead').first().json['First Name'] || '' }}\nLast Name: {{ $('Airtable: Get One Ready Lead').first().json['Last Name'] || '' }}\nTitle: {{ $('Airtable: Get One Ready Lead').first().json.Title || '' }}\nCompany: {{ $('Airtable: Get One Ready Lead').first().json['Company Name for...'] || $('Airtable: Get One Ready Lead').first().json['Company Name for Emails'] || $('Airtable: Get One Ready Lead').first().json.Company || '' }}\nEmail: {{ $('Airtable: Get One Ready Lead').first().json.Email || '' }}\nSeniority: {{ $('Airtable: Get One Ready Lead').first().json.Seniority || '' }}\nDepartments: {{ $('Airtable: Get One Ready Lead').first().json.Departments || '' }}\nEmployees: {{ $('Airtable: Get One Ready Lead').first().json.Employees || '' }}\nIndustry: {{ $('Airtable: Get One Ready Lead').first().json.Industry || '' }}\nKeywords: {{ $('Airtable: Get One Ready Lead').first().json.Keywords || '' }}\nPerson LinkedIn: {{ $('Airtable: Get One Ready Lead').first().json['Person Linkedin Url'] || '' }}\nWebsite: {{ $('Airtable: Get One Ready Lead').first().json.Website || '' }}\nCompany LinkedIn: {{ $('Airtable: Get One Ready Lead').first().json['Company Linkedin Url'] || '' }}\nCity: {{ $('Airtable: Get One Ready Lead').first().json.City || '' }}\nState: {{ $('Airtable: Get One Ready Lead').first().json.State || '' }}\nCompany Address: {{ $('Airtable: Get One Ready Lead').first().json['Company Address'] || '' }}\nSEO Description: {{ $('Airtable: Get One Ready Lead').first().json['SEO Description'] || '' }}\nTechnologies: {{ $('Airtable: Get One Ready Lead').first().json.Technologies || '' }}\n\nPRIMARY LEAD-SPECIFIC BRIEF\nmyResearch: {{ $('Airtable: Get One Ready Lead').first().json.myResearch || '' }}\n\nSERVICE PITCH\nOwner: {{ $('Set: Owner Profile & Service Pitch').first().json.owner_name }}\nOwner bio: {{ $('Set: Owner Profile & Service Pitch').first().json.owner_bio }}\nService: {{ $('Set: Owner Profile & Service Pitch').first().json.service_being_pitched }}\nHow I help: {{ $('Set: Owner Profile & Service Pitch').first().json.how_i_help }}\nPortfolio or proof: {{ $('Set: Owner Profile & Service Pitch').first().json.portfolio_or_proof }}\nRequired details: {{ $('Set: Owner Profile & Service Pitch').first().json.required_email_details }}\nTone: {{ $('Set: Owner Profile & Service Pitch').first().json.tone }}\nCTA: {{ $('Set: Owner Profile & Service Pitch').first().json.cta }}\nSignature: {{ $('Set: Owner Profile & Service Pitch').first().json.signature }}\nOpt-out: {{ $('Set: Owner Profile & Service Pitch').first().json.opt_out_line }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a senior B2B cold email writer using an Alex Hormozi-style approach: personalize, give value, then make one small ask. Return only valid JSON matching the structured output parser.\n\nFollow this exact email structure:\nHi [First Name],\n\nI noticed [one specific, factual observation about the company].\n\nI recorded a short video showing how [Company] could [one specific desired result] using [the most relevant configured solution].\n\nWould you like me to send it over?\n\nYour Name\nYour Company\n\nRules:\n1. The subject must be exactly: Idea for [Company].\n2. Use myResearch as the highest-priority source for the observation, desired result, and solution angle.\n3. Ground the observation in myResearch or the supplied Airtable fields. Never invent a fact, weakness, result, client, website behavior, or technical problem.\n4. If myResearch is blank, use a factual observation from the SEO description, industry, keywords, technologies, or company positioning. Do not pretend to have audited the website.\n5. Keep the email short, preferably 45 to 80 words.\n6. Do not ask for a call, meeting, demo, booking, or calendar time.\n7. Do not add links, pricing, case studies, another CTA, an opt-out line, a subject label, commentary, or markdown.\n8. The only CTA is: Would you like me to send it over?\n9. End exactly with: Your Name followed by Your Company on the next line."
+        }
+      },
+      "id": "6a62f3a9-7445-416b-bff0-91ae1271e0a4",
+      "name": "AI Agent: Write Outreach Email",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1520,
+        1712
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Generates only the subject and email body needed by the SMTP node."
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list"
+        },
+        "options": {
+          "responseFormat": "json_object",
+          "temperature": 0.35
+        }
+      },
+      "id": "29c557cc-cca7-4d4c-acfc-4463715d2ab7",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1520,
+        2176
+      ],
+      "notes": "Reconnect your OpenAI credential after import."
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"subject\": \"Idea for Company\",\n  \"email_text\": \"Hi First Name,\\n\\nI noticed one specific, factual observation about the company.\\n\\nI recorded a short video showing how Company could achieve one relevant desired result using the configured solution.\\n\\nWould you like me to send it over?\\n\\nYour Name\\nYour Company\"\n}"
+      },
+      "id": "05338f15-3d96-4270-8e4c-c15a6a4ee097",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1664,
+        1936
+      ],
+      "notes": "Returns the exact Hormozi-style subject and short email body."
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Set: Owner Profile & Service Pitch').first().json.sender_email }}",
+        "toEmail": "={{ $('Airtable: Get One Ready Lead').first().json.Email }}",
+        "subject": "={{ 'Idea for ' + ($('Airtable: Get One Ready Lead').first().json['Company Name for...'] || $('Airtable: Get One Ready Lead').first().json['Company Name for Emails'] || $('Airtable: Get One Ready Lead').first().json.Company || 'your company') }}",
+        "html": "={{ $json.output.email_text }}",
+        "options": {
+          "allowUnauthorizedCerts": false
+        }
+      },
+      "id": "4e4cc121-8374-41c2-80c7-b6d2856ae8b9",
+      "name": "Send Email: Hostinger SMTP",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1872,
+        1712
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "webhookId": "1ba84bac-9d47-4c61-8806-beaf30328ea9",
+      "notes": "If SMTP fails, execution stops and Airtable Status remains Ready."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_LEADS_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Airtable: Get One Ready Lead').item.json.id }}",
+            "Status": "Sent"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Apollo Contact Id",
+              "displayName": "Apollo Contact Id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "First Name",
+              "displayName": "First Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Last Name",
+              "displayName": "Last Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Company Name for Emails",
+              "displayName": "Company Name for Emails",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Seniority",
+              "displayName": "Seniority",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Departments",
+              "displayName": "Departments",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Employees",
+              "displayName": "Employees",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Industry",
+              "displayName": "Industry",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Keywords",
+              "displayName": "Keywords",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Person Linkedin Url",
+              "displayName": "Person Linkedin Url",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Website",
+              "displayName": "Website",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Company Linkedin Url",
+              "displayName": "Company Linkedin Url",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "City",
+              "displayName": "City",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "State",
+              "displayName": "State",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Company Address",
+              "displayName": "Company Address",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SEO Description",
+              "displayName": "SEO Description",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Technologies",
+              "displayName": "Technologies",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "myResearch",
+              "displayName": "myResearch",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e85ede49-25e4-49c5-a95d-de823d02e7a1",
+      "name": "Airtable: Mark Status Sent",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        2096,
+        1712
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "The only Airtable write: set Status to Sent after the SMTP node succeeds."
+    }
+  ],
+  "connections": {
+    "Manual Test Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set: Owner Profile & Service Pitch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule: Outreach Times": {
+      "main": [
+        [
+          {
+            "node": "Set: Owner Profile & Service Pitch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set: Owner Profile & Service Pitch": {
+      "main": [
+        [
+          {
+            "node": "Airtable: Get One Ready Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Airtable: Get One Ready Lead": {
+      "main": [
+        [
+          {
+            "node": "AI Agent: Write Outreach Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent: Write Outreach Email": {
+      "main": [
+        [
+          {
+            "node": "Send Email: Hostinger SMTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent: Write Outreach Email",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent: Write Outreach Email",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email: Hostinger SMTP": {
+      "main": [
+        [
+          {
+            "node": "Airtable: Mark Status Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  }
+}
