@@ -1,0 +1,99 @@
+{
+  "name": "🚨 Global Error Notifier — Pushover",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a5828638-0eb2-44c4-9fe0-00ab886292bf",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -496,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\n// ── Workflow info\nconst workflowName = data.workflow?.name || 'Unknown Workflow';\nconst workflowId   = data.workflow?.id   || 'N/A';\n\n// ── Execution info\nconst executionId  = data.execution?.id  || 'N/A';\nconst failedNode   = data.execution?.lastNodeExecuted || 'Unknown Node';\nconst mode         = data.execution?.mode || 'unknown';\n\n// ── Error details\nconst errorName    = data.execution?.error?.name    || 'Error';\nconst errorMsg     = data.execution?.error?.message || 'No error message captured';\nconst errorDesc    = data.execution?.error?.description || '';\n\n// ── Execution URL — constructed from known base URL\nconst executionUrl = data.execution?.url ||\n  `https://your-n8n.example.com/execution/${executionId}`;\n\n// ── Timestamp (UTC, human-readable)\nconst now = new Date();\nconst timestamp = now.toLocaleString('en-US', {\n  timeZone: 'UTC',\n  year: 'numeric', month: 'short', day: 'numeric',\n  hour: '2-digit', minute: '2-digit', second: '2-digit'\n}) + ' UTC';\n\n// ── Pushover title (max 250 chars)\nconst title = `❌ FAILED: ${workflowName}`.slice(0, 250);\n\n// ── Pushover message body (max 1024 chars)\nconst lines = [\n  `📌 Workflow : ${workflowName}  (ID: ${workflowId})`,\n  `💥 Failed Node: \"${failedNode}\"`,\n  `⚠️  Error     : ${errorMsg}`,\n  errorDesc ? `📋 Detail    : ${errorDesc.slice(0, 200)}` : null,\n  `🔁 Trigger   : ${mode}`,\n  `🕐 Time      : ${timestamp}`,\n  `🔢 Execution : #${executionId}`,\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    title,\n    message: lines.slice(0, 1024),\n    executionUrl,\n    urlTitle: '👉 Open Execution in n8n',\n    priority: 1,\n    sound: 'siren',\n  }\n}];"
+      },
+      "id": "450623fa-64e3-41fb-8dcd-77871eb42386",
+      "name": "Format Notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -272,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "userKey": "YOUR_PUSHOVER_USER_KEY",
+        "message": "={{ $json.message }}",
+        "priority": 2,
+        "additionalFields": {
+          "sound": "={{ $json.sound }}",
+          "title": "={{ $json.title }}",
+          "url": "={{ $json.executionUrl }}"
+        }
+      },
+      "id": "53065d2b-6e06-480d-8e17-6535c2bebe00",
+      "name": "Pushover: Send Alert",
+      "type": "n8n-nodes-base.pushover",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🚨 Global Error Notifier\n\nThis workflow catches failures from ALL your n8n workflows and sends a detailed Pushover alert to your phone.\n\n**To activate globally:**\nn8n Settings → Workflows → Error Workflow → select this workflow\n\n**Notification includes:**\n- Workflow name + ID\n- Exact node that failed\n- Full error message + detail\n- UTC timestamp\n- Direct link to failed execution\n\n**After import — replace:**\n1. Pushover credential (click Pushover node → select your credential)\n2. `userKey` — your Pushover User Key (not API token)\n\n**Priority:** High (1) — bypasses quiet hours\n**Sound:** Siren",
+        "height": 564,
+        "width": 876,
+        "color": 3
+      },
+      "id": "effca175-8f19-4382-8935-fa1c1bdf0a26",
+      "name": "📋 Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1232,
+        -432
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Notification": {
+      "main": [
+        [
+          {
+            "node": "Pushover: Send Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pushover: Send Alert": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
