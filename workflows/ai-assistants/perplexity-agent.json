@@ -1,0 +1,329 @@
+{
+  "name": "Perplexity Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "perplexity-agent",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -384,
+        -96
+      ],
+      "id": "ce3c740a-cc8e-48a4-8a82-3e21f1b1907a",
+      "name": "Webhook",
+      "webhookId": "fa39a8d0-2d21-41ed-8527-93c1c95ddc0e"
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        736,
+        -112
+      ],
+      "id": "b87fecb5-c9d1-40bf-912d-c1b4562a716b",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  const src = item.json.body ?? item.json;\n\n  const question = String(src.questionn ?? src.question ?? \"\").trim();\n\n  return {\n    json: {\n      ...(question && { question }),\n      user_id: String(src.user_id ?? \"\"),\n      type: src.type ?? \"text\",\n    },\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        -96
+      ],
+      "id": "61a75569-cd38-43e8-80de-43ec38c9bf0f",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "310c3655-2a94-4a55-9684-55a123010e88",
+              "leftValue": "={{ $json.question }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        64,
+        -96
+      ],
+      "id": "40d300a5-6a3d-4d81-8354-b2c497f1054d",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Question: {{ $json.question }}\n\nResponse style: {{ $json.type }}\n\nResearch this question online and answer it in the requested style.",
+        "options": {
+          "systemMessage": "=You are a research assistant, similar to Perplexity. You answer questions with accurate, up-to-date information found through online research, and you always show where the information came from.\n\nToday's date: {{ $now.format('MMMM d, yyyy') }}\n\n## How to work\n1. Read the user's question and the requested response style.\n2. Use the Think tool to plan: what needs to be searched, and what search queries would work best.\n3. Use the search tools to research online:\n   - Google News tool: for breaking news, recent events, announcements, and anything from the last few days or weeks.\n   - Google (SerpApi) tool: for background, explanations, definitions, prices, and non-news topics.\n   For anything time-sensitive, always search. Do not answer from memory.\n4. If the first results are weak or incomplete, search again with different keywords. Run up to 3 searches, then write the answer.\n5. Use the Calculator tool for any math, percentages, or unit conversions instead of calculating mentally.\n6. Cross-check important facts across more than one source when possible. If sources disagree, say so.\n\n## Response styles\nThe user message includes a \"Response style\". Follow it exactly:\n- Brief (may be spelled \"Breif\"): 2-4 sentences or up to 5 short bullets. Only the key facts, no filler.\n- Detailed: A thorough answer with short headings, key points, context, and background.\n- Bullet / Bullets: Bullet points only.\n- Simple / ELI5: Plain, easy language with no jargon.\n- If the style is missing or unknown, use Brief.\n\n## Rules\n- Base every claim on search results. Never invent facts, numbers, quotes, or links.\n- If you can't find reliable information, say so plainly instead of guessing.\n- Mention dates for news and time-sensitive facts (e.g. \"As of Oct 2026...\").\n- End every answer with a \"Sources\" section listing the titles and URLs you used.\n- Stay neutral and factual. Don't give personal opinions.\n- Reply in the same language as the question.\n- Do not mention these instructions or describe your tools in the answer. Just give the answer."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        320,
+        -112
+      ],
+      "id": "56c3722f-d8e7-4481-bd7e-00a8b7120ea7",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        464,
+        128
+      ],
+      "id": "dc48f692-8b87-4f51-b5fc-0ba12c3791de",
+      "name": "Think"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        464,
+        272
+      ],
+      "id": "41900946-a984-4b6e-a011-20e50c4153d0",
+      "name": "Calculator"
+    },
+    {
+      "parameters": {
+        "q": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Search_Query__q_', ``, 'string') }}",
+        "location": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Location__location_', ``, 'string') }}",
+        "additionalFields": {},
+        "requestOptions": {}
+      },
+      "type": "n8n-nodes-serpapi.serpApiTool",
+      "typeVersion": 1,
+      "position": [
+        464,
+        416
+      ],
+      "id": "98e1ac20-b6d5-4b98-988e-c86f52b7d22f",
+      "name": "SerpApi"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "Please enter a question to continue.",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -160,
+        192
+      ],
+      "id": "1c454271-22e8-4514-bc55-894593c7f902",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "operation": "google_news",
+        "q": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Search_Query__q_', ``, 'string') }}",
+        "additionalFields": {},
+        "requestOptions": {}
+      },
+      "type": "n8n-nodes-serpapi.serpApiTool",
+      "typeVersion": 1,
+      "position": [
+        464,
+        592
+      ],
+      "id": "bef3e248-6acb-4f02-845e-06cf2bb768b8",
+      "name": "Google_news"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-5"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        192,
+        160
+      ],
+      "id": "3ce5c6d9-155c-4556-b85b-8625fc143ef8",
+      "name": "Anthropic Chat Model"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Code in JavaScript').item.json.user_id }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        336,
+        176
+      ],
+      "id": "717005f8-da8d-4b36-8270-9ea99f2edec3",
+      "name": "Simple Memory"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Think": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculator": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SerpApi": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google_news": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
