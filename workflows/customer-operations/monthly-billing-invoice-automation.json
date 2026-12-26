@@ -1,0 +1,882 @@
+{
+  "name": "Monthly Billing - Supabase to PDF Invoice via Gotenberg",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 1 * *"
+            }
+          ]
+        }
+      },
+      "id": "85c29b4c-67f9-4790-a6af-f47ee1b5816c",
+      "name": "Monthly Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        2896,
+        432
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b99e8995-e65b-4cbd-8b03-378f47cc7fbb",
+      "name": "Manual Test Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        2896,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2465869d-6eef-4266-9446-69aa88155bf6",
+              "name": "invoicesRootFolderId",
+              "value": "root",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5f3c3fad-2702-4596-9725-b118acb9488e",
+      "name": "Workflow Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3152,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH eligible_ranked AS (\n    SELECT\n        br.id,\n        ROW_NUMBER() OVER (PARTITION BY br.client_id, br.billing_month ORDER BY br.id) AS rn\n    FROM public.billing_records br\n    JOIN public.clients c ON c.client_id = br.client_id\n    WHERE left(br.billing_month::text, 7) = to_char(CURRENT_DATE, 'YYYY-MM')\n      AND COALESCE(br.invoice_status, 'pending') = 'pending'\n      AND NOT EXISTS (\n          SELECT 1\n          FROM public.billing_records already_sent\n          WHERE already_sent.client_id = br.client_id\n            AND already_sent.billing_month = br.billing_month\n            AND already_sent.invoice_status IN ('processing', 'sent')\n      )\n), candidates AS (\n    SELECT br.id\n    FROM public.billing_records br\n    JOIN eligible_ranked er ON er.id = br.id AND er.rn = 1\n    ORDER BY br.id\n    LIMIT 500\n    FOR UPDATE OF br SKIP LOCKED\n), claimed AS (\n    UPDATE public.billing_records br\n    SET invoice_status = 'processing', processing_started_at = now()\n    FROM candidates x\n    WHERE br.id = x.id\n    RETURNING br.id AS billing_record_id, br.client_id, br.billing_month\n)\nSELECT\n    claimed.billing_record_id,\n    claimed.client_id,\n    claimed.billing_month::text AS billing_month,\n    c.client_name,\n    COALESCE(NULLIF(c.company_name, ''), c.client_name) AS company_name,\n    c.billing_email,\n    COALESCE(NULLIF(c.currency, ''), 'USD') AS currency,\n    COALESCE(c.tax_percentage, 0)::numeric AS tax_percentage\nFROM claimed\nJOIN public.clients c ON c.client_id = claimed.client_id\nORDER BY company_name;",
+        "options": {
+          "queryBatching": "single"
+        }
+      },
+      "id": "714712a1-20d1-4e58-a3a1-b8da11eff7ae",
+      "name": "Claim Eligible Billing Records",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3424,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "reset": false
+        }
+      },
+      "id": "25cbb4bb-9401-46be-9e31-5ba660706fae",
+      "name": "Loop Over Clients",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        3680,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1394cc44-53b7-4de3-9887-83d5c1a001cf",
+              "leftValue": "={{ String($json.billing_email || '').trim() }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd71bade-ce01-4a06-ba6f-b7ac5dc1f9e5",
+      "name": "IF Billing Email Exists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3920,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    br.id AS billing_record_id,\n    br.client_id,\n    br.billing_month::text AS billing_month,\n    c.client_name,\n    COALESCE(NULLIF(c.company_name, ''), c.client_name) AS company_name,\n    c.billing_email,\n    COALESCE(NULLIF(c.currency, ''), 'USD') AS currency,\n    COALESCE(c.tax_percentage, 0)::numeric AS tax_percentage,\n    COALESCE(\n        json_agg(\n            json_build_object(\n                'description', li.description,\n                'quantity', li.quantity,\n                'unit_price', li.unit_price\n            ) ORDER BY li.id\n        ) FILTER (WHERE li.id IS NOT NULL),\n        '[]'::json\n    ) AS line_items\nFROM public.billing_records br\nJOIN public.clients c ON c.client_id = br.client_id\nLEFT JOIN public.billing_line_items li ON li.billing_record_id = br.id\nWHERE br.id = $1\nGROUP BY br.id, c.id;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ $json.billing_record_id }}"
+        }
+      },
+      "id": "c2bbdddb-df59-4c26-ad98-a0c983d33ed1",
+      "name": "Fetch Line Items",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4192,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const row = $json;\nconst esc = (value) => String(value ?? '').replace(/[&<>\"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[ch]));\nlet lines = row.line_items;\nif (typeof lines === 'string') {\n  try { lines = JSON.parse(lines); } catch { lines = null; }\n}\nlet validationReason = '';\nif (!Array.isArray(lines) || lines.length === 0) {\n  validationReason = 'No billable line items were found';\n}\nconst period = String(row.billing_month || '').slice(0, 7);\nconst match = /^(\\d{4})-(0[1-9]|1[0-2])$/.exec(period);\nif (!validationReason && !match) validationReason = 'billing_month must be YYYY-MM';\nconst taxRate = Number(row.tax_percentage ?? 0);\nif (!validationReason && (!Number.isFinite(taxRate) || taxRate < 0)) validationReason = 'Invalid tax_percentage';\nconst normalized = [];\nif (!validationReason) {\n  for (const line of lines) {\n    const quantity = Number(line.quantity ?? 1);\n    const unitPrice = Number(line.unit_price);\n    const description = String(line.description ?? '').trim();\n    if (!description || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) {\n      validationReason = 'A line item has a missing description or invalid quantity/unit_price';\n      break;\n    }\n    normalized.push({ description, quantity, unit_price: unitPrice, amount: quantity * unitPrice });\n  }\n}\nif (validationReason) {\n  return { json: { ...row, validation_reason: validationReason } };\n}\nconst round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;\nconst subtotal = round2(normalized.reduce((sum, line) => sum + line.amount, 0));\nconst taxAmount = round2(subtotal * taxRate / 100);\nconst totalAmount = round2(subtotal + taxAmount);\nconst year = Number(match[1]);\nconst monthNumber = Number(match[2]);\nconst monthDate = new Date(Date.UTC(year, monthNumber - 1, 1));\nconst monthName = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(monthDate);\nconst billingPeriodLabel = `${monthName} ${year}`;\nconst dueDate = new Date(Date.UTC(year, monthNumber, 10));\nconst dateFmt = (d) => new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', day: '2-digit', timeZone: 'UTC' }).format(d);\nconst invoiceDate = dateFmt(new Date());\nconst dueDateLabel = dateFmt(dueDate);\nconst currency = String(row.currency || 'USD').toUpperCase();\nconst money = (n) => {\n  try { return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(n); }\n  catch { return `${currency} ${Number(n).toFixed(2)}`; }\n};\nconst companyName = row.company_name || row.client_name || `Client ${row.client_id}`;\nconst clientName = row.client_name || companyName;\nconst clientCode = String(row.client_code || row.client_id).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-12) || 'CLIENT';\nconst invoiceNumber = `INV-${period}-${clientCode}`;\nconst safeCompany = String(companyName).normalize('NFKD').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'Client';\nconst fileName = `${invoiceNumber}-${safeCompany}.pdf`;\nconst lineRows = normalized.map((line) => `<tr><td>${esc(line.description)}</td><td class=\"num\">${line.quantity}</td><td class=\"num\">${money(line.unit_price)}</td><td class=\"num\">${money(round2(line.amount))}</td></tr>`).join('');\nconst html = `<!doctype html><html><head><meta charset=\"utf-8\"><style>\n@page{size:A4;margin:18mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#202a35;font-size:12px;margin:0}.top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #254b70;padding-bottom:18px;margin-bottom:24px}.brand{font-size:25px;font-weight:700;color:#254b70}.muted{color:#64748b}.tag{font-size:10px;letter-spacing:2px;color:#64748b;text-transform:uppercase}.invoiceTitle{font-size:26px;font-weight:700;margin:6px 0}.details{display:flex;justify-content:space-between;margin:22px 0 28px}.block{width:48%;line-height:1.7}.block h3{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#64748b;margin:0 0 8px}.meta{line-height:1.8;text-align:right}.meta strong{display:inline-block;min-width:90px}.items{width:100%;border-collapse:collapse;margin-top:14px}.items th{background:#254b70;color:white;text-align:left;padding:11px 10px;font-size:10px;text-transform:uppercase;letter-spacing:.7px}.items td{padding:11px 10px;border-bottom:1px solid #e5eaf0}.num{text-align:right;white-space:nowrap}.totals{width:290px;margin:18px 0 0 auto;border-collapse:collapse}.totals td{padding:8px 10px;border-bottom:1px solid #e5eaf0}.grand td{font-size:15px;font-weight:700;color:#254b70;border-top:2px solid #254b70}.foot{margin-top:52px;border-top:1px solid #dbe3ec;padding-top:15px;color:#64748b;font-size:10px;line-height:1.6}\n</style></head><body>\n<div class=\"top\"><div><div class=\"brand\">INVOICE</div><div class=\"muted\">Monthly billing statement</div></div><div class=\"meta\"><div class=\"tag\">Invoice number</div><div class=\"invoiceTitle\">${esc(invoiceNumber)}</div><div><strong>Invoice date:</strong> ${esc(invoiceDate)}</div><div><strong>Due date:</strong> ${esc(dueDateLabel)}</div><div><strong>Period:</strong> ${esc(billingPeriodLabel)}</div></div></div>\n<div class=\"details\"><div class=\"block\"><h3>Bill to</h3><strong>${esc(companyName)}</strong><br>${esc(clientName)}<br>${esc(row.billing_email)}</div><div class=\"block\" style=\"text-align:right\"><h3>Payment summary</h3><div><strong>Currency:</strong> ${esc(currency)}</div><div><strong>Tax rate:</strong> ${taxRate}%</div></div></div>\n<table class=\"items\"><thead><tr><th>Description</th><th class=\"num\">Qty</th><th class=\"num\">Unit price</th><th class=\"num\">Amount</th></tr></thead><tbody>${lineRows}</tbody></table>\n<table class=\"totals\"><tr><td>Subtotal</td><td class=\"num\">${money(subtotal)}</td></tr><tr><td>Tax (${taxRate}%)</td><td class=\"num\">${money(taxAmount)}</td></tr><tr class=\"grand\"><td>Total due</td><td class=\"num\">${money(totalAmount)}</td></tr></table>\n<div class=\"foot\">Thank you for your business. Please make payment by ${esc(dueDateLabel)}. If you have questions about this invoice, reply to the email that delivered it.</div>\n</body></html>`;\nreturn { json: {\n  ...row,\n  validation_reason: '',\n  line_items: normalized,\n  billing_period: period,\n  billing_period_label: billingPeriodLabel,\n  year: String(year),\n  month_name: monthName,\n  invoice_number: invoiceNumber,\n  invoice_date: invoiceDate,\n  due_date: dueDate.toISOString().slice(0, 10),\n  due_date_label: dueDateLabel,\n  subtotal,\n  tax_amount: taxAmount,\n  total_amount: totalAmount,\n  currency,\n  file_name: fileName,\n  html\n} };"
+      },
+      "id": "563a473c-e783-49c1-8786-c0c637258f78",
+      "name": "Build Invoice Data & HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4448,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "87ac0792-f6b5-4cae-949f-76a03f68a7de",
+              "leftValue": "={{ $json.validation_reason }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cf2d4b2f-ec18-4cc4-8502-16bb92b1a32d",
+      "name": "IF Invoice Data Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4720,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.billing_records SET invoice_status = 'billing_email_missing', processing_started_at = NULL WHERE id = $1 RETURNING id, invoice_status;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ $json.billing_record_id }}"
+        }
+      },
+      "id": "637fe77e-7724-4566-8583-5d108157532f",
+      "name": "Update Missing Billing Email",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4192,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.billing_records SET invoice_status = 'invalid_line_items', processing_started_at = NULL WHERE id = $1 RETURNING id, invoice_status;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ $json.billing_record_id }}"
+        }
+      },
+      "id": "42388b8f-40c3-464c-b5a9-b724cebad88b",
+      "name": "Update Invalid Line Items",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4976,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "searchMethod": "query",
+        "queryString": "={{ \"name = '\" + $json.year + \"' and mimeType = 'application/vnd.google-apps.folder' and '\" + $('Workflow Config').first().json.invoicesRootFolderId + \"' in parents and trashed = false\" }}",
+        "limit": 1,
+        "filter": {
+          "whatToSearch": "folders",
+          "includeTrashed": false
+        },
+        "options": {
+          "fields": [
+            "id",
+            "name",
+            "webViewLink"
+          ]
+        }
+      },
+      "id": "c834cbd0-2839-482b-b235-2618e3f79711",
+      "name": "Search Year Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        5008,
+        368
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5d0075cc-129f-44ee-9377-75ecba94702b",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "62c97b9d-73cc-47d3-8293-b34494643ac5",
+      "name": "IF Year Folder Found",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5280,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "name": "={{ $('Build Invoice Data & HTML').item.json.year }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "={{ $('Workflow Config').first().json.invoicesRootFolderId }}",
+          "mode": "id"
+        },
+        "options": {
+          "simplifyOutput": false
+        }
+      },
+      "id": "9a30351e-c759-4395-9272-e3fd48259bf7",
+      "name": "Create Year Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        5472,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const invoice = $('Build Invoice Data & HTML').item.json;\nreturn { json: { ...invoice, yearFolderId: String($json.id) } };"
+      },
+      "id": "67d55922-a914-4e8d-97c0-47eefc0720da",
+      "name": "Attach Year Folder ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5696,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "searchMethod": "query",
+        "queryString": "={{ \"name = '\" + $json.month_name + \"' and mimeType = 'application/vnd.google-apps.folder' and '\" + $json.yearFolderId + \"' in parents and trashed = false\" }}",
+        "limit": 1,
+        "filter": {
+          "whatToSearch": "folders",
+          "includeTrashed": false
+        },
+        "options": {
+          "fields": [
+            "id",
+            "name",
+            "webViewLink"
+          ]
+        }
+      },
+      "id": "cfbbb8cf-55ce-4e12-ba98-c0d048ce1615",
+      "name": "Search Month Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        5936,
+        352
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "01e19c6e-5510-4b9e-a3ea-06fede061642",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1301ac8e-d6b4-4b96-b55b-e1b13a7257f1",
+      "name": "IF Month Folder Found",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6224,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "name": "={{ $('Build Invoice Data & HTML').item.json.month_name }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "={{ $('Attach Year Folder ID').item.json.yearFolderId }}",
+          "mode": "id"
+        },
+        "options": {
+          "simplifyOutput": false
+        }
+      },
+      "id": "5903f389-66d2-44f7-bc8d-0622ecf5947d",
+      "name": "Create Month Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        6400,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const invoice = $('Build Invoice Data & HTML').item.json;\nconst year = $('Attach Year Folder ID').item.json;\nreturn { json: { ...invoice, yearFolderId: year.yearFolderId, monthFolderId: String($json.id) } };"
+      },
+      "id": "07346583-6439-49d6-aabf-f6c0e26002d4",
+      "name": "Attach Month Folder ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6576,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const html = String($json.html || '');\nif (!html.startsWith('<!doctype html>')) throw new Error('Invoice HTML is missing or invalid');\nconst htmlBinary = await this.helpers.prepareBinaryData(Buffer.from(html, 'utf8'), 'index.html', 'text/html');\nreturn { json: $json, binary: { htmlFile: htmlBinary } };"
+      },
+      "id": "3dc8f91a-c04d-4056-ae98-2404f20cb3fc",
+      "name": "Create HTML Binary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6816,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://gotenberg.example.com/forms/chromium/convert/html",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "htmlFile"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "id": "fb3a8035-d8ef-4958-a7f8-9a901e9cf660",
+      "name": "HTML to PDF (Gotenberg)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7056,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "name": "={{ $json.file_name }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "={{ $json.monthFolderId }}",
+          "mode": "id"
+        },
+        "options": {
+          "simplifyOutput": false
+        }
+      },
+      "id": "b6e7f438-d9f8-48c6-8565-dcee3c6f38f9",
+      "name": "Upload Invoice to Google Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        7296,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const pdfItem = $('HTML to PDF (Gotenberg)').item;\nconst invoice = pdfItem.json;\nconst driveFile = $json;\nconst pdf = pdfItem.binary?.data;\nif (!pdf) throw new Error('Gotenberg returned no PDF binary in property \"data\"');\nconst { html, ...invoiceData } = invoice;\nreturn {\n  json: {\n    ...invoiceData,\n    drive_file_id: driveFile.id,\n    drive_file_url: driveFile.webViewLink || `https://drive.google.com/file/d/${driveFile.id}/view`\n  },\n  binary: { data: { ...pdf, fileName: invoice.file_name, mimeType: 'application/pdf' } }\n};"
+      },
+      "id": "6ac2f754-3bf2-4b9c-9341-d98b8ef2dc7d",
+      "name": "Restore Invoice Context + PDF",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7536,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "owner@example.com",
+        "subject": "={{ 'Invoice ' + $json.invoice_number + ' for ' + $json.billing_period_label }}",
+        "message": "={{ '<p>Hi ' + ($json.company_name || $json.client_name || 'there') + ',</p><p>Your invoice <strong>' + $json.invoice_number + '</strong> for ' + $json.billing_period_label + ' is attached.</p><p><strong>Total:</strong> ' + $json.currency + ' ' + Number($json.total_amount).toFixed(2) + '<br><strong>Due date:</strong> ' + $json.due_date_label + '</p><p>You can also view the invoice in Google Drive: <a href=\"' + $json.drive_file_url + '\">Open invoice</a>.</p><p>Thank you.</p>' }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "0289d552-ea51-4107-963a-64a71e8baf14",
+      "name": "Send Invoice via Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        7776,
+        336
+      ],
+      "webhookId": "425f5bbc-6785-4289-80e5-f591be4fd524"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.billing_records\nSET invoice_status = 'sent',\n    invoice_number = $2,\n    invoice_total = $3::numeric,\n    sent_date = now(),\n    drive_file_id = $4,\n    drive_file_url = $5,\n    processing_started_at = NULL\nWHERE id = $1\nRETURNING id, invoice_status, invoice_number, invoice_total, sent_date, drive_file_id;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ $('Restore Invoice Context + PDF').item.json.billing_record_id + ',' + $('Restore Invoice Context + PDF').item.json.invoice_number + ',' + $('Restore Invoice Context + PDF').item.json.total_amount + ',' + $('Restore Invoice Context + PDF').item.json.drive_file_id + ',' + $('Restore Invoice Context + PDF').item.json.drive_file_url }}"
+        }
+      },
+      "id": "1a75f334-795d-4ba0-9cd7-cca8007feaac",
+      "name": "Update Billing Record - Sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        8016,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Setup before running\\n1. Connect a Supabase Postgres credential to every Postgres node (SSL enabled).\\n2. Connect Google Drive OAuth2 and Gmail credentials to their nodes.\\n3. Google Drive year folders are created/searched directly under My Drive (root); no manual Invoices parent folder or folder ID is required.\\n4. Run Gotenberg where n8n can reach it; update the Gotenberg URL in the HTML to PDF (Gotenberg) node.\\n5. Check the SQL table/column assumptions against your existing Supabase tables before the first live run.\\n\\nThe workflow is inactive by default. Use Manual Test Trigger with test rows first.",
+        "height": 656,
+        "width": 502
+      },
+      "id": "6b5750dc-94d6-4e41-be46-5440ca900c58",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2320,
+        112
+      ]
+    }
+  ],
+  "connections": {
+    "Monthly Schedule": {
+      "main": [
+        [
+          {
+            "node": "Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test Trigger": {
+      "main": [
+        [
+          {
+            "node": "Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Config": {
+      "main": [
+        [
+          {
+            "node": "Claim Eligible Billing Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Eligible Billing Records": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Clients": {
+      "main": [
+        [],
+        [
+          {
+            "node": "IF Billing Email Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Billing Email Exists": {
+      "main": [
+        [
+          {
+            "node": "Fetch Line Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Missing Billing Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Line Items": {
+      "main": [
+        [
+          {
+            "node": "Build Invoice Data & HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Invoice Data & HTML": {
+      "main": [
+        [
+          {
+            "node": "IF Invoice Data Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Invoice Data Valid": {
+      "main": [
+        [
+          {
+            "node": "Search Year Folder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Invalid Line Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Missing Billing Email": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Invalid Line Items": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Year Folder": {
+      "main": [
+        [
+          {
+            "node": "IF Year Folder Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Year Folder Found": {
+      "main": [
+        [
+          {
+            "node": "Attach Year Folder ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Year Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Year Folder": {
+      "main": [
+        [
+          {
+            "node": "Attach Year Folder ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Year Folder ID": {
+      "main": [
+        [
+          {
+            "node": "Search Month Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Month Folder": {
+      "main": [
+        [
+          {
+            "node": "IF Month Folder Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Month Folder Found": {
+      "main": [
+        [
+          {
+            "node": "Attach Month Folder ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Month Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Month Folder": {
+      "main": [
+        [
+          {
+            "node": "Attach Month Folder ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Month Folder ID": {
+      "main": [
+        [
+          {
+            "node": "Create HTML Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create HTML Binary": {
+      "main": [
+        [
+          {
+            "node": "HTML to PDF (Gotenberg)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML to PDF (Gotenberg)": {
+      "main": [
+        [
+          {
+            "node": "Upload Invoice to Google Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Invoice to Google Drive": {
+      "main": [
+        [
+          {
+            "node": "Restore Invoice Context + PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Invoice Context + PDF": {
+      "main": [
+        [
+          {
+            "node": "Send Invoice via Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Invoice via Gmail": {
+      "main": [
+        [
+          {
+            "node": "Update Billing Record - Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Billing Record - Sent": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  }
+}
