@@ -1,0 +1,1975 @@
+{
+  "name": "Instagram Google Sheets Video Publisher Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Instagram Gemini Post Agent\n\nPurpose:\nReads one Google Sheets row with Status = Ready, parses Notes with expressions, then routes to a single-post path or a 3-slide carousel path.\n\nImportant:\nThis workflow has no Code nodes and does not use extra failure-tracking columns.\n\nYour current input headers:\nContent ID, Idea Title, Content Type, Target Audience, Key Message, Keywords, Content Pillars, Author/Assignee, Reviewer, Draft Link, Assets Link, Due Date, Publish Date, Target Metrics, Campaign, Priority, Tags, Status, Notes\n\nOutput headers used:\nStatus, Post Format, Caption, Hashtags, Image Prompts, Alt Texts, Generated Image URLs, Assets Link, Draft Link, IG Creation ID, IG Media ID, Instagram URL, Posted At\n\nNotes format expected:\nPrompts:\nslide 1 prompt\n---SLIDE---\nslide 2 prompt\n---SLIDE---\nslide 3 prompt\n\nAlt Texts:\nslide 1 alt text\n---SLIDE---\nslide 2 alt text\n---SLIDE---\nslide 3 alt text\n\nSource Caption:\ncaption text\n\nTwo paths:\n1. Single post path: uses prompt 1 only.\n2. Carousel path: uses prompt 1, prompt 2, and prompt 3. To support more slides without Code nodes, duplicate the slide lane, child container node, and add its ID to the parent carousel children field.\n\nRequired credentials:\nGoogle Sheets OAuth2\nopenAIAPI\nFacebook Graph API credential",
+        "height": 968,
+        "width": 2116,
+        "color": 4
+      },
+      "id": "e7c30bba-7339-4a8d-a26f-1488b9a5d0a7",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        816,
+        -992
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "d35c25f3-2221-4aaa-bdca-89709572169f",
+      "name": "Manual Test Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        1392,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "Ready"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "b450ce84-56da-413a-a6a4-f0bde39f3847",
+      "name": "Google Sheets: Get Ready Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1680,
+        400
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "base-row-number",
+              "name": "row_number",
+              "value": "={{ $json.row_number }}",
+              "type": "string"
+            },
+            {
+              "id": "base-content-id",
+              "name": "content_id",
+              "value": "={{ $json['Content ID'] }}",
+              "type": "string"
+            },
+            {
+              "id": "base-post-format",
+              "name": "post_format",
+              "value": "={{ (($json['Content Type'] || $json['Content ID'] || '').toLowerCase().includes('carousel')) ? 'carousel' : 'post' }}",
+              "type": "string"
+            },
+            {
+              "id": "base-hashtags",
+              "name": "hashtags",
+              "value": "={{ $json.Tags || $json.Keywords || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "base-caption",
+              "name": "caption",
+              "value": "={{ ((($json.Notes || '').match(/Source Caption:\\s*([\\s\\S]*?)$/i) || [null, $json['Key Message'] || $json['Idea Title'] || ''])[1] || '').replace(/^\"+|\"+$/g, '').trim() + (($json.Tags || $json.Keywords) ? '\\n\\n' + ($json.Tags || $json.Keywords) : '') }}",
+              "type": "string"
+            },
+            {
+              "id": "base-prompt-1",
+              "name": "prompt_1",
+              "value": "={{ (((($json.Notes || '').match(/Prompts:\\s*([\\s\\S]*?)(?=\\n\\s*(?:Alt Texts|Source Caption):|$)/i) || [null, ''])[1] || '').split(/---SLIDE---/i)[0] || '').trim() + ' ' + ($json['Content Pillars'] || '') + ' Aspect ratio 4:5 portrait, high quality Instagram-ready garden visual, no readable text, no logos, no watermark.' }}",
+              "type": "string"
+            },
+            {
+              "id": "base-prompt-2",
+              "name": "prompt_2",
+              "value": "={{ (((($json.Notes || '').match(/Prompts:\\s*([\\s\\S]*?)(?=\\n\\s*(?:Alt Texts|Source Caption):|$)/i) || [null, ''])[1] || '').split(/---SLIDE---/i)[1] || '').trim() + ' ' + ($json['Content Pillars'] || '') + ' Aspect ratio 4:5 portrait, high quality Instagram-ready garden visual, no readable text, no logos, no watermark.' }}",
+              "type": "string"
+            },
+            {
+              "id": "base-prompt-3",
+              "name": "prompt_3",
+              "value": "={{ (((($json.Notes || '').match(/Prompts:\\s*([\\s\\S]*?)(?=\\n\\s*(?:Alt Texts|Source Caption):|$)/i) || [null, ''])[1] || '').split(/---SLIDE---/i)[2] || '').trim() + ' ' + ($json['Content Pillars'] || '') + ' Aspect ratio 4:5 portrait, high quality Instagram-ready garden visual, no readable text, no logos, no watermark.' }}",
+              "type": "string"
+            },
+            {
+              "id": "base-alt-texts",
+              "name": "alt_texts",
+              "value": "={{ ((($json.Notes || '').match(/Alt Texts:\\s*([\\s\\S]*?)(?=\\n\\s*(?:Prompts|Source Caption):|$)/i) || [null, ''])[1] || '').trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dbce1aeb-e004-41d9-9e4f-b444dab6c05c",
+      "name": "Set: Parse Sheet Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1952,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "route-carousel",
+              "leftValue": "={{ $('Set: Parse Sheet Row').item.json.post_format }}",
+              "rightValue": "carousel",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5fee7fd5-02b9-4ed4-9791-1535627b5313",
+      "name": "Route: Carousel?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2192,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "YOUR_IG_BUSINESS_ACCOUNT_ID",
+        "edge": "media",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "caption",
+                "value": "={{ $('Set: Parse Sheet Row').item.json.caption }}"
+              },
+              {
+                "name": "image_url",
+                "value": "={{ $json.secure_url }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "855be077-7648-4d09-ae81-761dbf54d087",
+      "name": "IG Single: Create Media Container",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        3056,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 60
+      },
+      "id": "e6179670-b21e-405e-b8a5-ed4044c5aa97",
+      "name": "Wait: Single Container Ready",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3344,
+        640
+      ],
+      "webhookId": "2b764997-217d-420f-85e9-319855b99eb8"
+    },
+    {
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "YOUR_IG_BUSINESS_ACCOUNT_ID",
+        "edge": "media_publish",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "creation_id",
+                "value": "={{ $('IG Single: Create Media Container').item.json.id }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "1049e3c4-9a95-48b0-80b4-f25855c82565",
+      "name": "IG Single: Publish Media",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        3616,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "graphApiVersion": "v25.0",
+        "node": "={{ $json.id }}",
+        "options": {
+          "fields": {
+            "field": [
+              {
+                "name": "permalink"
+              }
+            ]
+          }
+        }
+      },
+      "id": "8cf51723-7b63-4430-8ac8-44a6752190f2",
+      "name": "IG Single: Get Permalink",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        3904,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $('Set: Parse Sheet Row').item.json.row_number }}",
+            "Status": "Posted",
+            "Assets Link": "={{ $('UploadSingleImage1').item.json.url }}",
+            "Publish Date": "={{ $now.format('yyyy-MM-dd') }}",
+            "Content ID": "={{ $('Google Sheets: Get Ready Row').item.json['Content ID'] }}"
+          },
+          "matchingColumns": [
+            "Content ID"
+          ],
+          "schema": [
+            {
+              "id": "Content ID",
+              "displayName": "Content ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Idea Title",
+              "displayName": "Idea Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Content Type",
+              "displayName": "Content Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Target Audience",
+              "displayName": "Target Audience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Key Message",
+              "displayName": "Key Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Keywords",
+              "displayName": "Keywords",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Content Pillars",
+              "displayName": "Content Pillars",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Author/Assignee",
+              "displayName": "Author/Assignee",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Reviewer",
+              "displayName": "Reviewer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Draft Link",
+              "displayName": "Draft Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Assets Link",
+              "displayName": "Assets Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Due Date",
+              "displayName": "Due Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Publish Date",
+              "displayName": "Publish Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Target Metrics",
+              "displayName": "Target Metrics",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Campaign",
+              "displayName": "Campaign",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Tags",
+              "displayName": "Tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "de6c0a9f-0414-461c-ba5a-2868915c680b",
+      "name": "Google Sheets: Update Posted Single",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4128,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "YOUR_IG_BUSINESS_ACCOUNT_ID",
+        "edge": "media",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "image_url",
+                "value": "={{ $('Upload an asset from file data').item.json.url }}"
+              },
+              {
+                "name": "is_carousel_item",
+                "value": "true"
+              }
+            ]
+          }
+        }
+      },
+      "id": "bb741b6d-ed6a-4974-9297-0e366f18d714",
+      "name": "IG Carousel: Create Child 1",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        4176,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "YOUR_IG_BUSINESS_ACCOUNT_ID",
+        "edge": "media",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "image_url",
+                "value": "={{ $('Upload an asset from file data1').item.json.url }}"
+              },
+              {
+                "name": "is_carousel_item",
+                "value": "true"
+              }
+            ]
+          }
+        }
+      },
+      "id": "b422b621-b046-43f5-8c53-96e23a46ce14",
+      "name": "IG Carousel: Create Child 2",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        4176,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v22.0",
+        "node": "YOUR_IG_BUSINESS_ACCOUNT_ID",
+        "edge": "media",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "image_url",
+                "value": "={{ $('Upload an asset from file data2').item.json.url }}"
+              },
+              {
+                "name": "is_carousel_item",
+                "value": "true"
+              }
+            ]
+          }
+        }
+      },
+      "id": "79ab8e68-9e5f-45ed-89b8-7136a5362392",
+      "name": "IG Carousel: Create Child 3",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        4176,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 90
+      },
+      "id": "e6458d27-e402-4453-91bf-ffea84fad913",
+      "name": "Wait: Carousel Children Ready",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4464,
+        48
+      ],
+      "webhookId": "30577aa6-bece-45c2-8d49-76fc94818667"
+    },
+    {
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "YOUR_IG_BUSINESS_ACCOUNT_ID",
+        "edge": "media",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "media_type",
+                "value": "CAROUSEL"
+              },
+              {
+                "name": "children",
+                "value": "={{ $('IG Carousel: Create Child 1').item.json.id + ',' + $('IG Carousel: Create Child 2').item.json.id + ',' + $('IG Carousel: Create Child 3').item.json.id }}"
+              },
+              {
+                "name": "caption",
+                "value": "={{ $('Set: Parse Sheet Row').item.json.caption }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "de2b9973-9a17-4f43-b3ed-f51af807a7ed",
+      "name": "IG Carousel: Create Parent Container",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        4736,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 60
+      },
+      "id": "8de60ffb-e358-4332-85c9-26d978a1ba0f",
+      "name": "Wait: Carousel Parent Ready",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        5024,
+        48
+      ],
+      "webhookId": "88a9d760-4d42-409f-8f7b-65a82e9ca47b"
+    },
+    {
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "YOUR_IG_BUSINESS_ACCOUNT_ID",
+        "edge": "media_publish",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "creation_id",
+                "value": "={{ $('IG Carousel: Create Parent Container').item.json.id }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "91297829-5c4c-4426-a47c-fcd39c6e295d",
+      "name": "IG Carousel: Publish Media",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        5296,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "graphApiVersion": "v22.0",
+        "node": "={{ $json.id }}",
+        "options": {
+          "fields": {
+            "field": [
+              {
+                "name": "permalink"
+              }
+            ]
+          }
+        }
+      },
+      "id": "1b374ac5-4018-4198-a3f7-bbff629c1386",
+      "name": "IG Carousel: Get Permalink",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        5584,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $('Set: Parse Sheet Row').item.json.row_number }}",
+            "Status": "Posted",
+            "Assets Link": "={{ $('Upload an asset from file data').item.json.url }} - {{ $('Upload an asset from file data1').item.json.url }} - {{ $('Upload an asset from file data2').item.json.url }}",
+            "Draft Link": "={{ $json.permalink }}",
+            "Publish Date": "={{ $now.format('yyyy-MM-dd') }}",
+            "Content ID": "={{ $('Google Sheets: Get Ready Row').item.json['Content ID'] }}"
+          },
+          "matchingColumns": [
+            "Content ID"
+          ],
+          "schema": [
+            {
+              "id": "Content ID",
+              "displayName": "Content ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Idea Title",
+              "displayName": "Idea Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Content Type",
+              "displayName": "Content Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Target Audience",
+              "displayName": "Target Audience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Key Message",
+              "displayName": "Key Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Keywords",
+              "displayName": "Keywords",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Content Pillars",
+              "displayName": "Content Pillars",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Author/Assignee",
+              "displayName": "Author/Assignee",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Reviewer",
+              "displayName": "Reviewer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Draft Link",
+              "displayName": "Draft Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Assets Link",
+              "displayName": "Assets Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Due Date",
+              "displayName": "Due Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Publish Date",
+              "displayName": "Publish Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Target Metrics",
+              "displayName": "Target Metrics",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Campaign",
+              "displayName": "Campaign",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Tags",
+              "displayName": "Tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "9202f69d-84c6-4713-b410-d68295f402c5",
+      "name": "Google Sheets: Update Posted Carousel",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        5856,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-image-1-mini",
+          "mode": "list"
+        },
+        "prompt": "={{ $('Set: Parse Sheet Row').item.json.prompt_1 }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        2544,
+        48
+      ],
+      "id": "01796518-67a7-4d48-a9c1-8fc71e4203a0",
+      "name": "Carousel: Generate Image "
+    },
+    {
+      "parameters": {
+        "operation": "uploadFile",
+        "additionalFieldsFile": {}
+      },
+      "type": "n8n-nodes-cloudinary.cloudinary",
+      "typeVersion": 2,
+      "position": [
+        2800,
+        48
+      ],
+      "id": "2e308d95-6d5d-4e7a-b5b6-750d46307867",
+      "name": "Upload an asset from file data"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-image-1-mini",
+          "mode": "list"
+        },
+        "prompt": "={{ $('Set: Parse Sheet Row').item.json.prompt_1 }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        2576,
+        640
+      ],
+      "id": "3002b3bd-c14d-43d7-b822-6b64b92ab5ef",
+      "name": "Single: Generate Image1"
+    },
+    {
+      "parameters": {
+        "operation": "uploadFile",
+        "additionalFieldsFile": {}
+      },
+      "type": "n8n-nodes-cloudinary.cloudinary",
+      "typeVersion": 2,
+      "position": [
+        2800,
+        640
+      ],
+      "id": "1fa31045-cb96-4203-a962-48d3f030f9c6",
+      "name": "UploadSingleImage1"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-image-1-mini",
+          "mode": "list"
+        },
+        "prompt": "={{ $('Set: Parse Sheet Row').item.json.prompt_2 }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        3056,
+        48
+      ],
+      "id": "393a7963-5abe-4b33-9af5-573564e34d0c",
+      "name": "Carousel: Generate Image 5"
+    },
+    {
+      "parameters": {
+        "operation": "uploadFile",
+        "additionalFieldsFile": {}
+      },
+      "type": "n8n-nodes-cloudinary.cloudinary",
+      "typeVersion": 2,
+      "position": [
+        3312,
+        48
+      ],
+      "id": "a85c3a7b-c271-4c60-8271-b7d0499f06a4",
+      "name": "Upload an asset from file data1"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-image-1-mini",
+          "mode": "list"
+        },
+        "prompt": "={{ $('Set: Parse Sheet Row').item.json.prompt_3 }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        3536,
+        48
+      ],
+      "id": "38ea8c63-b784-4409-86ea-08834f6e5479",
+      "name": "Carousel: Generate Image 3"
+    },
+    {
+      "parameters": {
+        "operation": "uploadFile",
+        "additionalFieldsFile": {}
+      },
+      "type": "n8n-nodes-cloudinary.cloudinary",
+      "typeVersion": 2,
+      "position": [
+        3808,
+        48
+      ],
+      "id": "4a73bbfa-2624-41a5-bae3-627534e83229",
+      "name": "Upload an asset from file data2"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "b300ba98-c425-44e7-a4cd-c224d89a5453",
+      "name": "Schedule: EveryDay 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        1392,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "baf64880-c8f9-4b88-976d-e68579ed9a86",
+      "name": "Schedule: EveryDay 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        1936
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "Ready"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "1918f6ad-38b4-47ee-96d4-69146d05a55a",
+      "name": "Google Sheets: Get Ready Video Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2160,
+        1936
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "video-row-number",
+              "name": "row_number",
+              "value": "={{ $json.row_number }}",
+              "type": "string"
+            },
+            {
+              "id": "video-content-id",
+              "name": "content_id",
+              "value": "={{ $json['Content ID'] }}",
+              "type": "string"
+            },
+            {
+              "id": "video-post-format",
+              "name": "post_format",
+              "value": "video",
+              "type": "string"
+            },
+            {
+              "id": "video-url",
+              "name": "video_url",
+              "value": "={{ (($json['Assets Link'] || $json['Draft Link'] || '').match(/https?:\\/\\/\\S+/i) || [''])[0].trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "video-hashtags",
+              "name": "hashtags",
+              "value": "={{ $json.Tags || $json.Keywords || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "video-caption",
+              "name": "caption",
+              "value": "={{ ((($json.Notes || '').match(/Source Caption:\\s*([\\s\\S]*?)$/i) || [null, $json['Key Message'] || $json['Idea Title'] || ''])[1] || '').replace(/^\"+|\"+$/g, '').trim() + (($json.Tags || $json.Keywords) ? '\\n\\n' + ($json.Tags || $json.Keywords) : '') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5b693ab9-2ce6-4a36-ae03-e30410623aa0",
+      "name": "Set: Parse Video Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2432,
+        1936
+      ]
+    },
+    {
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "YOUR_IG_BUSINESS_ACCOUNT_ID",
+        "edge": "media",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "media_type",
+                "value": "REELS"
+              },
+              {
+                "name": "video_url",
+                "value": "={{ $('Set: Parse Video Row').item.json.video_url }}"
+              },
+              {
+                "name": "caption",
+                "value": "={{ $('Set: Parse Video Row').item.json.caption }}"
+              },
+              {
+                "name": "share_to_feed",
+                "value": "true"
+              }
+            ]
+          }
+        }
+      },
+      "id": "75144e47-2cab-482b-b2c0-f2a9b4aaa198",
+      "name": "IG Video: Create Reel Container",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        2720,
+        1936
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 300
+      },
+      "id": "85459d2c-51c9-4037-836e-216fe4270233",
+      "name": "Wait: Video Container Ready",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2992,
+        1936
+      ],
+      "webhookId": "4257ae4c-92a0-4a6f-8e73-707c4c1f7c78"
+    },
+    {
+      "parameters": {
+        "graphApiVersion": "v25.0",
+        "node": "={{ $('IG Video: Create Reel Container').item.json.id }}",
+        "options": {
+          "fields": {
+            "field": [
+              {
+                "name": "status_code"
+              }
+            ]
+          }
+        }
+      },
+      "id": "21b856ac-0c39-4c79-b7b4-c4fe4e490699",
+      "name": "IG Video: Check Container Status",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        3280,
+        1936
+      ]
+    },
+    {
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "YOUR_IG_BUSINESS_ACCOUNT_ID",
+        "edge": "media_publish",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "creation_id",
+                "value": "={{ $('IG Video: Create Reel Container').item.json.id }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a8eab7c7-4ff4-446b-b4b4-8821e02ebe95",
+      "name": "IG Video: Publish Reel",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        3552,
+        1936
+      ]
+    },
+    {
+      "parameters": {
+        "graphApiVersion": "v25.0",
+        "node": "={{ $json.id }}",
+        "options": {
+          "fields": {
+            "field": [
+              {
+                "name": "permalink"
+              }
+            ]
+          }
+        }
+      },
+      "id": "f0134ce8-d3af-4e49-b7c3-421ddbedf039",
+      "name": "IG Video: Get Permalink",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        3840,
+        1936
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $('Set: Parse Video Row').item.json.row_number }}",
+            "Status": "Posted",
+            "Post Format": "video",
+            "Caption": "={{ $('Set: Parse Video Row').item.json.caption }}",
+            "Hashtags": "={{ $('Set: Parse Video Row').item.json.hashtags }}",
+            "Assets Link": "={{ $('Set: Parse Video Row').item.json.video_url }}",
+            "Draft Link": "={{ $json.permalink }}",
+            "IG Creation ID": "={{ $('IG Video: Create Reel Container').item.json.id }}",
+            "IG Media ID": "={{ $('IG Video: Publish Reel').item.json.id }}",
+            "Instagram URL": "={{ $json.permalink }}",
+            "Publish Date": "={{ $now.format('yyyy-MM-dd') }}",
+            "Posted At": "={{ $now.toISO() }}",
+            "Content ID": "={{ $('Google Sheets: Get Ready Video Row').item.json['Content ID'] }}"
+          },
+          "matchingColumns": [
+            "Content ID"
+          ],
+          "schema": [
+            {
+              "id": "Content ID",
+              "displayName": "Content ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Idea Title",
+              "displayName": "Idea Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Content Type",
+              "displayName": "Content Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Target Audience",
+              "displayName": "Target Audience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Key Message",
+              "displayName": "Key Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Keywords",
+              "displayName": "Keywords",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Content Pillars",
+              "displayName": "Content Pillars",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Author/Assignee",
+              "displayName": "Author/Assignee",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Reviewer",
+              "displayName": "Reviewer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Draft Link",
+              "displayName": "Draft Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Assets Link",
+              "displayName": "Assets Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Due Date",
+              "displayName": "Due Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Publish Date",
+              "displayName": "Publish Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Target Metrics",
+              "displayName": "Target Metrics",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Campaign",
+              "displayName": "Campaign",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Tags",
+              "displayName": "Tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "3482c5cd-803b-48e4-89b7-b92a55fc61a7",
+      "name": "Google Sheets: Update Posted Video",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4112,
+        1936
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Instagram Google Sheets Video Publisher Workflow\n\nPurpose:\nReads one Google Sheets row with Status = Ready Video, uses Assets Link as the public Cloudinary video URL, prepares the existing caption/hashtags from the row, publishes the video as an Instagram Reel, then updates the same row.\n\nInput headers used:\nContent ID, Idea Title, Content Type, Key Message, Keywords, Tags, Status, Notes, Assets Link\n\nOutput headers used:\nStatus, Post Format, Caption, Hashtags, Assets Link, Draft Link, IG Creation ID, IG Media ID, Instagram URL, Publish Date, Posted At\n\nVideo row setup:\n1. Create the video locally.\n2. Upload it to Cloudinary.\n3. Paste the public HTTPS .mp4 URL into Assets Link.\n4. Set Status to Ready Video.\n5. Use Content Type = Video or Reel.\n\nCaption logic:\nIf Notes contains Source Caption:, that text is used. Otherwise the workflow falls back to Key Message, then Idea Title. Tags or Keywords are appended as hashtags.\n\nInstagram publishing:\nCreates a media container with media_type=REELS and video_url, waits 5 minutes for processing, checks status_code, publishes the Reel, gets the permalink, and updates Google Sheets.\n\nRequired credentials:\nGoogle Sheets OAuth2\nFacebook Graph API credential",
+        "height": 760,
+        "width": 1260,
+        "color": 4
+      },
+      "id": "461b9881-ef5f-4c62-b65c-cb29e25018fd",
+      "name": "Setup Notes1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1856,
+        1008
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Test Trigger": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets: Get Ready Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets: Get Ready Row": {
+      "main": [
+        [
+          {
+            "node": "Set: Parse Sheet Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set: Parse Sheet Row": {
+      "main": [
+        [
+          {
+            "node": "Route: Carousel?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: Carousel?": {
+      "main": [
+        [
+          {
+            "node": "Carousel: Generate Image ",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Single: Generate Image1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Single: Create Media Container": {
+      "main": [
+        [
+          {
+            "node": "Wait: Single Container Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait: Single Container Ready": {
+      "main": [
+        [
+          {
+            "node": "IG Single: Publish Media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Single: Publish Media": {
+      "main": [
+        [
+          {
+            "node": "IG Single: Get Permalink",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Single: Get Permalink": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets: Update Posted Single",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Carousel: Create Child 1": {
+      "main": [
+        [
+          {
+            "node": "IG Carousel: Create Child 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Carousel: Create Child 2": {
+      "main": [
+        [
+          {
+            "node": "IG Carousel: Create Child 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Carousel: Create Child 3": {
+      "main": [
+        [
+          {
+            "node": "Wait: Carousel Children Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait: Carousel Children Ready": {
+      "main": [
+        [
+          {
+            "node": "IG Carousel: Create Parent Container",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Carousel: Create Parent Container": {
+      "main": [
+        [
+          {
+            "node": "Wait: Carousel Parent Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait: Carousel Parent Ready": {
+      "main": [
+        [
+          {
+            "node": "IG Carousel: Publish Media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Carousel: Publish Media": {
+      "main": [
+        [
+          {
+            "node": "IG Carousel: Get Permalink",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Carousel: Get Permalink": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets: Update Posted Carousel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carousel: Generate Image ": {
+      "main": [
+        [
+          {
+            "node": "Upload an asset from file data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload an asset from file data": {
+      "main": [
+        [
+          {
+            "node": "Carousel: Generate Image 5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Single: Generate Image1": {
+      "main": [
+        [
+          {
+            "node": "UploadSingleImage1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "UploadSingleImage1": {
+      "main": [
+        [
+          {
+            "node": "IG Single: Create Media Container",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carousel: Generate Image 5": {
+      "main": [
+        [
+          {
+            "node": "Upload an asset from file data1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload an asset from file data1": {
+      "main": [
+        [
+          {
+            "node": "Carousel: Generate Image 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carousel: Generate Image 3": {
+      "main": [
+        [
+          {
+            "node": "Upload an asset from file data2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload an asset from file data2": {
+      "main": [
+        [
+          {
+            "node": "IG Carousel: Create Child 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule: EveryDay 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets: Get Ready Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule: EveryDay 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets: Get Ready Video Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets: Get Ready Video Row": {
+      "main": [
+        [
+          {
+            "node": "Set: Parse Video Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set: Parse Video Row": {
+      "main": [
+        [
+          {
+            "node": "IG Video: Create Reel Container",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Video: Create Reel Container": {
+      "main": [
+        [
+          {
+            "node": "Wait: Video Container Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait: Video Container Ready": {
+      "main": [
+        [
+          {
+            "node": "IG Video: Check Container Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Video: Check Container Status": {
+      "main": [
+        [
+          {
+            "node": "IG Video: Publish Reel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Video: Publish Reel": {
+      "main": [
+        [
+          {
+            "node": "IG Video: Get Permalink",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Video: Get Permalink": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets: Update Posted Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  }
+}
