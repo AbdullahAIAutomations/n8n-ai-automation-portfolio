@@ -1,0 +1,258 @@
+{
+  "name": "Weekly Sales Summary",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "c0c0f508-7d5f-4886-9dc7-7b4a54d8ffe4",
+      "name": "Every Monday 8:00 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        240,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "options": {}
+      },
+      "id": "2508315a-5f7b-43f9-839e-8e315ab901e1",
+      "name": "Read Orders",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        528,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json[\"Order Date\"] }}",
+              "rightValue": "={{ $today.minus({ days: 7 }).toISO() }}",
+              "operator": {
+                "type": "dateTime",
+                "operation": "afterOrEquals"
+              },
+              "id": "43f8582f-a8c4-473c-81c4-d96d0c73ed6a"
+            },
+            {
+              "leftValue": "={{ $json[\"Order Date\"] }}",
+              "rightValue": "={{ $today.toISO() }}",
+              "operator": {
+                "type": "dateTime",
+                "operation": "before"
+              },
+              "id": "c1c65cc6-4b31-4870-9e54-d307ddc7117a"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "71713781-b4dd-4cf5-90be-27dc1db9e5f9",
+      "name": "Keep Last 7 Days",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        800,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "include": "specifiedFields",
+        "fieldsToInclude": "Order ID,Order Date,Product,Quantity,Amount",
+        "options": {}
+      },
+      "id": "16958f63-5247-4f24-800e-5f3e54cb34f4",
+      "name": "Combine Orders",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1088,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Sales period: {{ $today.minus({ days: 7 }).toFormat(\"yyyy-MM-dd\") }} to {{ $today.minus({ days: 1 }).toFormat(\"yyyy-MM-dd\") }}\nOrder rows for this period (each row is one product line; an order can have several rows):\n{{ JSON.stringify($json.data) }}",
+        "options": {
+          "systemMessage": "You are a sales analyst who writes a short weekly sales summary for a Slack channel.\nUse ONLY the order rows you are given and calculate carefully:\n- Total revenue = sum of Amount over all rows.\n- Unique orders = number of distinct Order ID values (an Order ID can appear on several rows).\n- Average order value = total revenue divided by unique orders, rounded to 2 decimals.\n- Top-selling product = the product with the most total Quantity sold; show its units and its revenue.\nWrite the message in Slack formatting with *bold* labels, in this order: a title line with the period, then the four numbers on separate lines, then one short insight sentence. Use $ for money. Keep it under 8 lines. If there are no rows, say there were no sales this week. Reply with the message text only."
+        }
+      },
+      "id": "9d1af306-16ee-49e0-bcd1-e5e2c3df156f",
+      "name": "Weekly Sales Summary Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1360,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-5"
+        },
+        "options": {}
+      },
+      "id": "c1596b6c-951c-436b-924c-24f1976988a4",
+      "name": "Claude Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        1360,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SLACK_WEEKLY_SALES_SUMMARY_CHANNEL_ID"
+        },
+        "text": "={{ $json.output }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "f87912e5-d2a9-445e-a44d-c09b200bcc35",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1680,
+        304
+      ],
+      "webhookId": "3bf1503f-ddd9-4c5a-8f60-63a3840e6f68"
+    },
+    {
+      "parameters": {
+        "content": "## Weekly Sales Summary\nEvery Monday 8:00 AM: read the Orders sheet, keep the previous 7 days, and let the AI agent write the summary (revenue, unique orders, average order value, top product) for the #weekly-sales-summary Slack channel.",
+        "height": 320,
+        "width": 448,
+        "color": 4
+      },
+      "id": "2dc64fac-0429-425e-acb1-384cf31b5deb",
+      "name": "Sticky Note de81e71b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        192,
+        144
+      ]
+    }
+  ],
+  "connections": {
+    "Every Monday 8:00 AM": {
+      "main": [
+        [
+          {
+            "node": "Read Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Orders": {
+      "main": [
+        [
+          {
+            "node": "Keep Last 7 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Last 7 Days": {
+      "main": [
+        [
+          {
+            "node": "Combine Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Orders": {
+      "main": [
+        [
+          {
+            "node": "Weekly Sales Summary Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly Sales Summary Agent": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Weekly Sales Summary Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  }
+}
